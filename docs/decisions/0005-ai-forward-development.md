@@ -38,7 +38,8 @@ On the `ai-forward` branch:
    tests, tooling and docs freely. A human decides: hardware gains and limits (the key list is in [`docs/proposals/`](../proposals/README.md)), version pins,
    and removing or weakening a safety behavior. A hook *denies* those edits and tells the AI to write
    a proposal ([`docs/proposals/`](../proposals/README.md)) and carry on, so an unattended run never
-   stalls on a prompt. Edits to the guardrails themselves (the hook, `settings.json`, and the other files that can run
+   stalls on a prompt. (Changed 2026-12-24: for gains and limits the hook *asks* a human instead,
+   [proposal 0018](../proposals/0018-gain-edits-ask.md).) Edits to the guardrails themselves (the hook, `settings.json`, and the other files that can run
    code behind them; the list is in [`docs/proposals/`](../proposals/README.md)) ask a human; a
    headless run is refused.
 3. **The verification ladder is the loop's sensor.** Five tiers from static checks to the robot,

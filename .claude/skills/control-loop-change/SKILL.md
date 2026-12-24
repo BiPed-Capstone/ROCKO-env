@@ -25,7 +25,8 @@ They are not a gate; they are what makes the change reviewable and explainable a
    say nothing about the Pi's scheduler — never cite them as latency evidence.
 4. **Is it gated?** A change to a gain, `update_rate`, a version pin, or that removes or weakens a
    safety behavior is not yours to make: write a proposal ([`docs/proposals/`](../../../docs/proposals/README.md))
-   and continue with everything else. The hook will deny the edit if you try.
+   and continue with everything else. The hook asks a human about a gain or `update_rate` and denies the rest; make a gain edit only
+   when a human has already agreed to those values.
 
 Then implement. Do not wait.
 

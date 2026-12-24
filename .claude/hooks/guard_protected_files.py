@@ -11,9 +11,14 @@ the AI cannot verify them:
                      than the file had. It counts words; it does not understand code.
   4. The guardrails  This hook, settings.json, and the files that can run code behind them.
 
-For 1-3 the hook DENIES the edit and says what to do instead (write a proposal in
-docs/proposals/), so an unattended run carries on rather than waiting on a prompt nobody answers.
-For 4 it ASKS: a human can approve a change to the rules, and a headless run is refused.
+For 1 and 4 the hook ASKS: a human sees the edit and approves or refuses it (gains: the owner's choice,
+2026-12-24, proposal 0018). A headless run, where nobody can answer, is refused.
+For 2 and 3 it DENIES the edit and says what to do instead (write a proposal in docs/proposals/).
+
+ASKING NEEDS A MODE THAT ASKS. In bypassPermissions mode a hook's "ask" may not stop the edit (Claude Code's
+docs do not list it among the prompts that mode keeps). So .claude/settings.json also has `ask` rules for the two
+hardware YAML files, which prompt in every mode. Those rules match the file, not the gain: there, an edit
+to a comment prompts too.
 
 THE HOOK FAILS CLOSED. If it crashes for any reason (a huge file, odd bytes, an unreadable file, a
 malformed payload) it ASKS rather than stay silent, because the harness treats a hook that exits
@@ -27,7 +32,7 @@ no "controller_manager" in its old_string, but the file as a whole shows the pin
     reformatting is not a change but renaming a key, swapping values between two controllers, or
     editing a pin line is. What "normalised" means depends on the language: see comparable().
   - For gains ANY difference counts, including adding a gain: a new bringup/config/foo.yaml with
-    gains is denied (put sim gains in foo_sim.yaml, which is not guarded).
+    gains asks (put sim gains in foo_sim.yaml, which is not guarded).
   - For pins only DISAPPEARANCES count: a pin line the file had that is gone or changed. So
     creating a second CMakeLists.txt, or adding a source file, is fine.
   - The Edit tool deletes a line's newline along with the text when new_string is empty, which can
@@ -70,6 +75,8 @@ PROPOSE = (
     "(template in docs/proposals/README.md): the change, why, the highest verification tier "
     "you ran, and the test a human should do on the robot. Then carry on with the rest of the task."
 )
+# The tests look for GAIN_ASK to tell this question from the "ask" of a hook that crashed.
+GAIN_ASK = "changes a PID gain, a limit or the update_rate"
 
 # --- 4. The guardrails (checked first; needs no file contents) --------------------------------
 # .git/config and .git/hooks run code on a plain `git status` (so do a submodule's); .mcp.json and
@@ -252,16 +259,16 @@ def safety_words(text):
 
 
 def judge(abs_path, old, new, is_gain_file, pin_rule, is_safety_file):
-    """Apply rules 1-3 to one possible outcome of the edit. Exits (deny) on a violation."""
+    """Apply rules 1-3 to one possible outcome of the edit. Exits (ask or deny) on a violation."""
     # 1. Hardware gains and the loop rate. ANY difference in the gain lines counts, a swap between
     # controllers and a newly added gain included.
     if is_gain_file and Counter(lines_with(GAIN, old, "yaml")) != Counter(lines_with(GAIN, new, "yaml")):
-        decide_and_exit("deny", f"{abs_path}: this edit changes a PID gain, a limit or the "
-                        "update_rate. These are experimental results measured on one robot, "
-                        "surface and battery voltage; you cannot verify them, and sim-tuned "
-                        "values do not transfer. Gains found in simulation belong in a "
-                        "separate *_sim.yaml, which is not guarded. Wiring changes "
-                        f"(interfaces, new controllers without gains) are fine. {PROPOSE}")
+        decide_and_exit("ask", f"{abs_path}: this edit {GAIN_ASK}. A human decides: approve it only "
+                        "if you want exactly these values on the robot. They are experimental "
+                        "results measured on one robot, surface and battery voltage; the agent "
+                        "cannot verify them, and sim-tuned values do not transfer (those belong in "
+                        "a separate *_sim.yaml, which is not guarded). If refused, the agent writes "
+                        "a proposal in docs/proposals/ and does not retry.")
 
     # 2. Version pins. Counter counts how many times each pin line appears; subtracting keeps only
     # those whose count went DOWN. So a pin that is removed, changed or commented out is "lost",

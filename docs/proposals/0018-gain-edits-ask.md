@@ -1,7 +1,7 @@
 # Proposal 0018 — The guard asks about gain and limit edits instead of refusing them
 
-- **Status:** Open. The owner asked for this change in chat on 2026-12-24; the owner applies it, because an agent does
-  not loosen its own guard.
+- **Status:** Done 2026-12-24. The owner asked for this change in chat and applied the patch, because an agent does not
+  loosen its own guard. Still to check: step 2 of the test, that the prompt appears.
 - **Gate:** guardrail
 - **Raised:** 2026-12-24, built on `bf4f696`, run journal:
   [2026-12-24 apply the lean clamp](../journal/2026-12-24-apply-lean-clamp.md)
@@ -58,4 +58,5 @@ In a scratch copy of the repo, nothing applied here: the guard's tests pass (81 
 
 ## Decision
 
-(Human fills in: date, applied or declined, why.)
+- 2026-12-24, the owner: **applied**. Afterwards the guard's tests passed (81 cases) and the mutation check caught 30
+  of 30 breakages in the repo itself.

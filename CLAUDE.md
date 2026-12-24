@@ -106,7 +106,7 @@ picker, and what the guard hook does in that mode, is not verified. Then:
 The AI is autonomous about code. It is **not** autonomous about things it cannot verify and that
 damage hardware or silently change what the project supports.
 
-| You may do freely | A human decides (the hook **denies** or, for the guardrails, **asks**; robot actions hit a permission prompt). Write a proposal |
+| You may do freely | A human decides (the hook **asks** for gains and the guardrails and **denies** the rest; robot actions hit a permission prompt). Write a proposal |
 | --- | --- |
 | Code, tests, launch files, URDF/xacro, scripts, tooling | **Hardware gains and limits** in `bringup/config/*.yaml`: `p`, `i`, `d`, the clamps, `update_rate`, velocity limits, `cmd_vel_timeout` (full key list in [`docs/proposals/`](docs/proposals/README.md)) |
 | New dependencies, new source files in CMake, tools in the Docker image | **Version pins**: Jazzy, `ros2_control` ≥ 4.0.0, Ubuntu 24.04, C++17, CMake ≥ 3.16 ([ADR 0001](docs/decisions/0001-version-lock.md)) |
@@ -126,7 +126,11 @@ Also off limits: committing to `main` and merging. The deny list refuses a comma
 `git -C . merge` or `git pull`), and nothing stops a commit on `main` until the git hooks are installed (proposal 0002,
 item E), so don't.
 
-When the hook denies an edit, do **not** work around it with `sed -i` or a shell redirect. The hook does not watch
+**Gains and limits: the hook asks, it does not decide for you.** Attempt the edit only when a human has said yes to
+those exact values (an accepted proposal, or their message in this session); otherwise write the proposal first. The
+prompt is a second check, not the place to raise the idea. In an unattended run do not attempt it at all.
+
+When the hook denies an edit, or a human refuses one, do **not** work around it with `sed -i` or a shell redirect. The hook does not watch
 Bash, but the rule applies all the same. Write a proposal ([`docs/proposals/`](docs/proposals/README.md)): the
 change, why, the evidence and its tier, and the test a human should run. Then carry on with the rest of the task.
 

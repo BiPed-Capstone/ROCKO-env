@@ -61,6 +61,9 @@ read since then). The patch repairs it.
 | 1 | docs-reviewer | old gain signs in `sim-plant.md`; 0017 called the old behavior "as the YAML is"; the as-built fall time in `verify_sim.sh` | all fixed |
 | 2 | docs-reviewer (the fixes) | H-10 still named the old re-arm workaround; 0019's test lacked the build step and the signal to watch; 0017 did not say to select balance mode after a restart | all fixed |
 
+**Afterwards, the same day:** the owner applied 0018's patch. The hook tests, red above, then passed (81 cases), and the
+mutation check caught 30 of 30.
+
 ## Not verified — needs a human
 
 That the clamp cures the one-way spin on the robot, and anything about balancing. The procedure, with what success looks

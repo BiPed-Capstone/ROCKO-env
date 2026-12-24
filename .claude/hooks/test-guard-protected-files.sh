@@ -66,8 +66,10 @@ touch "$fixture/CaseProbe"; if [ -e "$fixture/caseprobe" ]; then case_insensitiv
 fail=0
 cases=0
 
-# check <allow|deny|ask> <description> <json payload>
+# check <allow|deny|ask|gain-ask> <description> <json payload>
 # "allow" means the hook printed nothing: it has no opinion, and normal permission rules apply.
+# "gain-ask" is an "ask" whose reason is the gain rule's (GAIN_ASK in the hook). Plain "ask" is any other reason: a
+# crashed hook asks too, and must not pass as a hook that recognised a gain change.
 check() {
   local want="$1" desc="$2" payload="$3" out rc got
   cases=$((cases + 1))
@@ -82,7 +84,10 @@ check() {
     got=allow
   else
     got="$(printf '%s' "$out" | python3 -c \
-      'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecision"])')"
+      'import json,sys
+out = json.load(sys.stdin)["hookSpecificOutput"]
+is_gain = "changes a PID gain, a limit or the update_rate" in out["permissionDecisionReason"]
+print(("gain-" if is_gain else "") + out["permissionDecision"])')"
   fi
   if [ "$got" = "$want" ]; then echo "ok    $desc"; else echo "FAIL  $desc (wanted $want, got $got)"; fail=1; fi
 }
@@ -192,37 +197,37 @@ PY
 }
 
 echo "--- hardware gains and update_rate"
-check deny  "change a P gain"                  "$(edit $yaml 'p: 10.0, i: 0.0' 'p: 12.0, i: 0.0')"
-check deny  "change only the number"           "$(edit $yaml '10.0, i: 0.0' '12.0, i: 0.0')"
-check deny  "change update_rate"               "$(edit $yaml 'update_rate: 100' 'update_rate: 200')"
-check deny  "change a command limit"           "$(edit $tank 'max_velocity: 20.0' 'max_velocity: 200.0')"
-check deny  "switch a limit off"               "$(edit $tank 'linear.x.has_velocity_limits: true' 'linear.x.has_velocity_limits: false')"
-check deny  "change the cmd_vel watchdog"      "$(edit $tank 'cmd_vel_timeout: 1.0' 'cmd_vel_timeout: 1000.0')"
-check deny  "Write that changes a gain"        "$(write_with $yaml 'p: 10.0' 'p: 11.0')"
-check deny  "swap gains between controllers"   "$(swap_gains $yaml)"
-check deny  "attach a gain set to another joint" "$(edit $yaml 'left_add_feedforward_controller/left_wheel_joint:   {p' 'left_add_feedforward_controller/right_wheel_joint:   {p')"
-check deny  "hide a second p after a '#'"      "$(edit $yaml 'i_clamp_min: -150.0} # 10, 1.0' 'i_clamp_min: -150.0, k: x#y, p: 99.0} # 10, 1.0')"
-check deny  "add a p after a '#y' that is not a comment" "$(edit $cfg/rocko_hash.yaml 'k: x#y}' 'k: x#y, p: 99.0}')"
-check deny  "'p:10.0' is a different key from 'p: 10.0'" "$(edit $yaml '{p: 10.0, i: 0.0, d: 0.1, i_clamp_max: 150.0, i_clamp_min: -150.0} # 10' '{p:10.0, i: 0.0, d: 0.1, i_clamp_max: 150.0, i_clamp_min: -150.0} # 10')"
-check deny  "capitalise a gain key (P is not p)" "$(edit $yaml '{p: 10.0, i: 0.0' '{P : 10.0, i: 0.0')"
-check deny  "capitalise update_rate"           "$(edit $yaml 'update_rate: 100' 'Update_Rate: 100')"
-check deny  "a gain after a lone CR (ends a YAML comment)" "$(edit $yaml 'i_clamp_min: -150.0} # 10, 1.0' "i_clamp_min: -150.0} # 10, 1.0"$'\r'"      left_add_feedforward_controller/left_wheel_joint: {p: 99.0}")"
-check deny  "delete text so the Edit tool eats a newline" "$(edit $yaml 'right_wheel_joint:   {p: 0.0, i: 0.0, d: 0.0, i_clamp_max: 100.0, i_clamp_min: -100.0}' '')"
-check deny  "de-indent a gain line (leaves its map)" "$(edit $yaml '      pitch_pid_controller/left_wheel_joint:   {p: 2.0' '    pitch_pid_controller/left_wheel_joint:   {p: 2.0')"
-check deny  "gain in a subfolder of config/"   "$(edit $cfg/sub/deeper.yaml 'p: 1.0' 'p: 2.0')"
-check deny  "gain edit in a CRLF file"         "$(crlf_edit)"
-check deny  "gain edit, LF old_string, CRLF file" "$(edit $cfg/rocko_crlf.yaml 'update_rate: 100
+check gain-ask "change a P gain"                  "$(edit $yaml 'p: 10.0, i: 0.0' 'p: 12.0, i: 0.0')"
+check gain-ask "change only the number"           "$(edit $yaml '10.0, i: 0.0' '12.0, i: 0.0')"
+check gain-ask "change update_rate"               "$(edit $yaml 'update_rate: 100' 'update_rate: 200')"
+check gain-ask "change a command limit"           "$(edit $tank 'max_velocity: 20.0' 'max_velocity: 200.0')"
+check gain-ask "switch a limit off"               "$(edit $tank 'linear.x.has_velocity_limits: true' 'linear.x.has_velocity_limits: false')"
+check gain-ask "change the cmd_vel watchdog"      "$(edit $tank 'cmd_vel_timeout: 1.0' 'cmd_vel_timeout: 1000.0')"
+check gain-ask "Write that changes a gain"        "$(write_with $yaml 'p: 10.0' 'p: 11.0')"
+check gain-ask "swap gains between controllers"   "$(swap_gains $yaml)"
+check gain-ask "attach a gain set to another joint" "$(edit $yaml 'left_add_feedforward_controller/left_wheel_joint:   {p' 'left_add_feedforward_controller/right_wheel_joint:   {p')"
+check gain-ask "hide a second p after a '#'"      "$(edit $yaml 'i_clamp_min: -150.0} # 10, 1.0' 'i_clamp_min: -150.0, k: x#y, p: 99.0} # 10, 1.0')"
+check gain-ask "add a p after a '#y' that is not a comment" "$(edit $cfg/rocko_hash.yaml 'k: x#y}' 'k: x#y, p: 99.0}')"
+check gain-ask "'p:10.0' is a different key from 'p: 10.0'" "$(edit $yaml '{p: 10.0, i: 0.0, d: 0.1, i_clamp_max: 150.0, i_clamp_min: -150.0} # 10' '{p:10.0, i: 0.0, d: 0.1, i_clamp_max: 150.0, i_clamp_min: -150.0} # 10')"
+check gain-ask "capitalise a gain key (P is not p)" "$(edit $yaml '{p: 10.0, i: 0.0' '{P : 10.0, i: 0.0')"
+check gain-ask "capitalise update_rate"           "$(edit $yaml 'update_rate: 100' 'Update_Rate: 100')"
+check gain-ask "a gain after a lone CR (ends a YAML comment)" "$(edit $yaml 'i_clamp_min: -150.0} # 10, 1.0' "i_clamp_min: -150.0} # 10, 1.0"$'\r'"      left_add_feedforward_controller/left_wheel_joint: {p: 99.0}")"
+check gain-ask "delete text so the Edit tool eats a newline" "$(edit $yaml 'right_wheel_joint:   {p: 0.0, i: 0.0, d: 0.0, i_clamp_max: 100.0, i_clamp_min: -100.0}' '')"
+check gain-ask "de-indent a gain line (leaves its map)" "$(edit $yaml '      pitch_pid_controller/left_wheel_joint:   {p: 2.0' '    pitch_pid_controller/left_wheel_joint:   {p: 2.0')"
+check gain-ask "gain in a subfolder of config/"   "$(edit $cfg/sub/deeper.yaml 'p: 1.0' 'p: 2.0')"
+check gain-ask "gain edit in a CRLF file"         "$(crlf_edit)"
+check gain-ask "gain edit, LF old_string, CRLF file" "$(edit $cfg/rocko_crlf.yaml 'update_rate: 100
   b: 1' 'update_rate: 1000
   b: 1')"
-check deny  "gain edit in a non-UTF-8 file"    "$(edit $cfg/rocko_bad_bytes.yaml 'p: 1.0' 'p: 2.0')"
-check deny  "new gains via an empty old_string" "$(raw_edit $cfg/new_gains.yaml '' 'gains: {p: 99.0}')"
-check deny  "Write a new non-sim file with gains" "$(write_new $cfg/new_gains.yaml 'gains: {p: 1.0}')"
+check gain-ask "gain edit in a non-UTF-8 file"    "$(edit $cfg/rocko_bad_bytes.yaml 'p: 1.0' 'p: 2.0')"
+check gain-ask "new gains via an empty old_string" "$(raw_edit $cfg/new_gains.yaml '' 'gains: {p: 99.0}')"
+check gain-ask "Write a new non-sim file with gains" "$(write_new $cfg/new_gains.yaml 'gains: {p: 1.0}')"
 if [ "$case_insensitive" = 1 ]; then
-  check deny "mixed-case path to the gains"    "$(edit Rocko_Env/ROCKO_ENV/Bringup/Config/Rocko_Controllers.YAML 'p: 10.0' 'p: 99.0')"
+  check gain-ask "mixed-case path to the gains"    "$(edit Rocko_Env/ROCKO_ENV/Bringup/Config/Rocko_Controllers.YAML 'p: 10.0' 'p: 99.0')"
 else
   echo "skip  mixed-case path to the gains (this filesystem is case-sensitive: that is a different file)"
 fi
-check deny  "gain in simple_gains.yaml (not sim)" "$(edit $cfg/simple_gains.yaml 'p: 1.0' 'p: 2.0')"
+check gain-ask "gain in simple_gains.yaml (not sim)" "$(edit $cfg/simple_gains.yaml 'p: 1.0' 'p: 2.0')"
 check ask   "an edit that does not match the file" "$(raw_edit $yaml 'i_clamp_max: 150.0”' 'i_clamp_max: 999.0')"
 check allow "edit only a comment"              "$(edit $yaml '# 10, 1.0, 0.1' '# tried 10, 1.0, 0.2')"
 check allow "rename a topic (wiring)"          "$(edit $yaml 'left_feedforward' 'left_ff')"

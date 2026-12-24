@@ -9,11 +9,11 @@ description: Guided, reproducible PID tuning for ROCKO's cascaded balance contro
 
 | Kind | Where | Who changes it |
 | --- | --- | --- |
-| **Hardware gains** | `rocko_env/rocko_env/bringup/config/rocko_controllers.yaml` | A human. The hook **denies** your edit; you write a proposal. |
+| **Hardware gains** | `rocko_env/rocko_env/bringup/config/rocko_controllers.yaml` | A human. You write a proposal; once they accept the exact values you may make the edit, and the hook **asks** them to confirm it. |
 | **Sim gains** | `rocko_sim_controllers.yaml`, next to it (the simulator's only gain file) | You, freely. The hook does not guard files with `sim` in the name. |
 
 A hardware gain is the outcome of a physical experiment on one robot, one surface, one battery
-voltage. You have no robot and cannot observe the result, so you never edit one. A sim gain is a
+voltage. You have no robot and cannot observe the result, so you never choose one. A sim gain is a
 number tuned against a model; it is a *candidate* for the hardware file, never a replacement.
 
 ## What you can do without a physics simulation

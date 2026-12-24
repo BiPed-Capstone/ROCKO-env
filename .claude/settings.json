@@ -42,7 +42,9 @@
     ],
     "ask": [
       "Bash(ros2 launch:*)",
-      "Bash(ros2 run:*)"
+      "Bash(ros2 run:*)",
+      "Edit(/rocko_env/rocko_env/bringup/config/rocko_controllers.yaml)",
+      "Edit(/rocko_env/rocko_env/bringup/config/rocko_tank_mode_controllers.yaml)"
     ],
     "deny": [
       "Bash(git push --force:*)",

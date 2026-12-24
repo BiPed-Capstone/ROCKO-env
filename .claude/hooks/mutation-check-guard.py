@@ -23,6 +23,9 @@ HOOK = ".claude/hooks/guard_protected_files.py"
 
 # (what the bug is, the exact text in the hook to break, what to break it into)
 MUTATIONS = [
+    # --- the gain rule's decision
+    ("gain edits are waved through", 'decide_and_exit("ask", f"{abs_path}: this edit {GAIN_ASK}', 'return ("ask", f"{abs_path}: this edit {GAIN_ASK}'),
+    ("the gain rule crashes (which also asks)", "    if is_gain_file and Counter(", "    if is_gain_file and 1 / 0 and Counter("),
     # --- failing open / reading the file
     ("hook crashes instead of failing closed",
      "    try:\n        payload = json.load(sys.stdin)\n        check(payload.get(\"tool_name\") or \"\", payload.get(\"tool_input\") or {})\n    except Exception as err:",
@@ -76,7 +79,7 @@ def main():
     work = tempfile.mkdtemp()
     copy = os.path.join(work, "repo")
     shutil.copytree(REPO, copy, symlinks=True,
-                    ignore=shutil.ignore_patterns(".git", "build", "install", "log", "__pycache__"))
+                    ignore=shutil.ignore_patterns("build", "install", "log", "__pycache__"))  # .git stays: a test reads history
     pristine = open(os.path.join(copy, HOOK)).read()
 
     fails, rc = run_suite(copy)

@@ -9,7 +9,7 @@ on with the rest of its work** instead of making the edit.
 
 | Gate | Why the AI cannot decide it | Enforced by |
 | --- | --- | --- |
-| **Hardware gains and limits** — any line in `bringup/config/*.yaml` (not `*_sim.yaml`) that has one of these keys: `p`, `i`, `d`, `i_clamp_max/min`, `u_clamp_max/min`, `feedforward_gain`, `tracking_time_constant`, `antiwindup*`, `update_rate`, `cmd_vel_timeout`, `has_velocity/acceleration/jerk_limits`, `max_/min_velocity/acceleration/jerk` | They are experimental results from one robot, one surface, one battery voltage. Sim-tuned values do not transfer. This table is the canonical key list | Hook denies the edit |
+| **Hardware gains and limits** — any line in `bringup/config/*.yaml` (not `*_sim.yaml`) that has one of these keys: `p`, `i`, `d`, `i_clamp_max/min`, `u_clamp_max/min`, `feedforward_gain`, `tracking_time_constant`, `antiwindup*`, `update_rate`, `cmd_vel_timeout`, `has_velocity/acceleration/jerk_limits`, `max_/min_velocity/acceleration/jerk` | They are experimental results from one robot, one surface, one battery voltage. Sim-tuned values do not transfer. This table is the canonical key list | Hook asks (a headless run is refused); an `ask` rule in `.claude/settings.json` covers the two hardware files in every permission mode ([0018](0018-gain-edits-ask.md)) |
 | **Version pins** — ROS 2 Jazzy, `ros2_control` ≥ 4.0.0, Ubuntu 24.04, C++17, CMake ≥ 3.16 | A version bump is a project decision with a migration plan ([ADR 0001](../decisions/0001-version-lock.md)). | Hook denies the edit |
 | **Weakening a safety behavior** — tipover cutoff, watchdog, command clamp, error return | A simulator cannot see a real fall or a lost gamepad link. | Hook denies an edit to `.cpp`/`.hpp`/`.cc`/`.h`/`.py` under `rocko_env/rocko_env/` that leaves fewer mentions of tipover, watchdog, clamp, fault and similar words than before. It counts words, not behavior; reviewers catch the rest |
 | **The guardrails** — `.claude/hooks/`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/commands/`, `.mcp.json`, `.git/config`, `.git/hooks/` (the last two run code on an ordinary `git status`) | The AI must not loosen the rules it works under. | Hook asks (a headless run is refused). `CLAUDE.md`, agents and skills are **not** guarded; a human reads their diffs |
@@ -29,7 +29,8 @@ The hook is a tripwire, not a proof: it cannot see every way to weaken a safegua
 
 ## If you are the AI
 
-- Write the proposal **in the same turn you were denied.** Do not wait, and do not retry the edit.
+- Write the proposal **in the same turn you were denied or refused**, and before attempting a gain or limit no human has
+  agreed to. Do not wait, and do not retry the edit.
 - One proposal per decision. Number it by taking the next free `NNNN`.
 - Be specific enough that a human can say yes or no in a minute: exact file and line, old → new.
 - Say what you verified and at which tier of the
@@ -91,7 +92,6 @@ deciding takes the robot or only a desk.
 | [0017](0017-clamp-the-target-lean.md) | Nothing to decide (accepted 2026-12-24: the target lean is clamped to ±5 deg): run its robot test | robot | hardware limit |
 | [0016](0016-pitch-d-term-from-the-gyro.md) | Nothing to decide (accepted and applied 2026-11-24): run its robot test | robot | wiring of the pitch controller |
 | [0019](0019-clear-the-integral-on-enable.md) | Clear the velocity loop's integral at every enable (`save_i_term: false`); today a disable keeps it | desk to decide; robot to test | hardware file (gains map) |
-| [0018](0018-gain-edits-ask.md) | Apply the patch that makes the guard ask about gain and limit edits instead of refusing them (you asked for it 2026-12-24) | desk (one command) | guardrail |
 | [0008](0008-candidate-gains-and-tethered-test.md) | Sim-tuned candidate gains for `rocko_controllers.yaml`, with preconditions and a tethered test (nothing tested on a robot) | robot | hardware gains |
 | [0004](0004-safety-thresholds.md) | Confirm the proposed safety thresholds (watchdog, tipover, IMU faults, motor) | desk; some want a robot check | hardware limits |
 | [0013](0013-tank-mode-motor-breakaway.md) | The motors' dead band: add a per-motor stiction duty (A), or change nothing (C); matters for balancing, where commands stay near zero | robot (bench measurement) | hardware limit |
@@ -112,3 +112,4 @@ deciding takes the robot or only a desk.
 | [0006](0006-velocity-loop-sign-check.md) | Check the velocity-loop sign on a stand (H-12) | Accepted (option A, 2026-11-24); see its record |
 | [0010](0010-c1-imu-uart-and-encoders-in-cpp.md) | Finding C-1: read the BNO055 over UART and the encoders in C++ | Mostly superseded 2026-11-24: C-1 was done with the IMU over I²C; the UART sections are the fallback if I²C proves unreliable |
 | [0015](0015-tank-mode-faster-reversal.md) | Tank mode reverses slowly: raise `diff_drive_controller`'s deceleration limit | Accepted 2026-11-22; applied, then raised to 160 m/s² by the owner |
+| [0018](0018-gain-edits-ask.md) | The guard asks about gain and limit edits instead of refusing them | Applied by the owner 2026-12-24 |
