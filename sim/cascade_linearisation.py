@@ -675,18 +675,18 @@ def sweep(base, top):
 # 7. The hand-held floor test (owner's test of 2026-11-25; proposal 0017)
 # ------------------------------------------------------------------------------------------------
 SUBSTEP_S = 0.001  # [s] SimPlant's physics sub-step; the held wheel is integrated with it (Euler)
-PROPOSAL_0017_CLAMP_DEG = 5.0  # [deg] proposal 0017's bound on the target lean and on its integral share
+OLD_I_CLAMP_DEG = 150.0  # [deg] the bound on the integral share during the floor test, before proposal 0017 (no u_clamp)
 OLD_LEVEL_PITCH_DEG = 10.1  # [deg] what the robot read standing level before the 2026-11-25 offset fix
-CLAMP_CAVEAT = ("The clamps act as pid_controller's parameter descriptions say (legacy anti-windup: the integral "
-                "term clamped, then the output); not read from its source, not tested on the robot.")
+CLAMP_CAVEAT = ("The clamps act as control_toolbox 4.11.1's pid.cpp does with legacy anti-windup (read 2026-12-24): the\n"
+                "stored integral is clamped, then the output. Not tested on the robot.")
 
 
 def read_velocity_clamps(path):
     """(i_clamp, u_clamp) [deg] of velocity_pid_controller in a YAML file: the bound on the integral
-    term and on the output (the target lean). None where the file sets no such key (no limit; the
-    hardware YAML has no u_clamp until proposal 0017). Reads the _max keys only, so it assumes the
-    clamps are symmetric (_min = -_max), as both YAML files write them. The gain line is the one for
-    the velocity loop's output dof, which is named after the pitch controller it feeds."""
+    term and on the output (the target lean). None where the file sets no such key (no limit). Reads
+    the _max keys only, so it assumes the clamps are symmetric (_min = -_max), as both YAML files
+    write them. The gain line is the one for the velocity loop's output dof, which is named after the
+    pitch controller it feeds."""
     with open(path, encoding="utf-8") as f:
         text = "\n".join(line.split("#")[0] for line in f.read().split("\n"))
     if "velocity_pid_controller:" not in text:
@@ -756,13 +756,12 @@ def value_at(rows, seconds):
 
 def floor_test_cases():
     i_clamp, u_clamp = read_velocity_clamps(HW_YAML)
-    return [("as the YAML is", i_clamp, u_clamp),
-            (f"proposal 0017: both clamps +-{PROPOSAL_0017_CLAMP_DEG:g} deg", PROPOSAL_0017_CLAMP_DEG,
-             PROPOSAL_0017_CLAMP_DEG)]
+    return [("before 0017: integral +-150 only", OLD_I_CLAMP_DEG, None),
+            ("as the YAML is", i_clamp, u_clamp)]
 
 
 def report_held_still(hw):
-    """Held at one lean for 10 s, on the floor and on a stand, as the YAML is and with proposal 0017."""
+    """Held at one lean for 10 s, on the floor and on a stand, with the clamps before proposal 0017 and as the YAML is."""
     direction = "NEGATIVE" if hw["pitch"][0] > 0 else "POSITIVE"
     print("Columns: the pitch the controllers read [deg] -> wheel speed [m/s] after 1, 3 and 10 s | target lean at 10 s [deg].\n"
           f"With this p ({hw['pitch'][0]}), a positive pitch is answered with a {direction} command (u = p * (target - pitch)).")
@@ -793,7 +792,7 @@ def report_lean_change(hw):
 
 
 def report_floor_test():
-    """The held-body runs for the hardware gains as they are and with proposal 0017's clamp."""
+    """The held-body runs for the hardware gains, with the clamps before proposal 0017 and as the YAML is."""
     hw = read_yaml(HW_YAML)
     print("HELD-BODY FLOOR TEST (owner's test, 2026-11-25; proposal 0017). ESTIMATED MODEL, body held still at a\n"
           "fixed lean, so this shows what the controllers command, not how a free robot would move.\n"

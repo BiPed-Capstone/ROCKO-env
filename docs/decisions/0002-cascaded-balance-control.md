@@ -55,8 +55,8 @@ Full explanation, with the diagram, in
 - **Bad:** tuning is strictly ordered — the outer loop's plant *is* the closed inner loop, so
   retuning pitch invalidates every velocity gain. Two loops means roughly twice the tuning surface,
   and cascades are prone to integral wind-up in the outer loop when the inner loop cannot deliver the
-  commanded lean. The current config carries `i: 5.0` on the outer loop with `i_clamp: ±150`, which is
-  worth revisiting.
+  commanded lean. When this was written the config had `i: 5.0` on the outer loop with
+  `i_clamp: ±150`; [proposal 0017](../proposals/0017-clamp-the-target-lean.md) later clamped the target lean.
 - **Follow-on work:** the cascade is only as good as the feedback reaching it, and today that feedback
   path is unsound — see [`../claude-analysis/balance-loop-findings.md`](../claude-analysis/balance-loop-findings.md)
   and [ADR 0004](0004-device-io-in-cpp.md). Gains tuned before those are fixed will not transfer.

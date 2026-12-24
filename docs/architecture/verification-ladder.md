@@ -670,7 +670,7 @@ because they show what each tier is for.
 - **The Pi build has not been run.** Nothing here compiles the motor plugin against real WiringPi (the
   compile-only check uses stubs) or checks that the `OFF` path produces a working `librocko_env.so`.
 - **Dependency versions are not pinned.** `rosdep` installs the current Jazzy release of
-  `pid_controller` and `diff_drive_controller` (4.42.1 in the container). ADR 0001 pins
+  `pid_controller` and `diff_drive_controller` (4.42.1 in the container on 2026-10-27, `pid_controller` 4.43.1 on 2026-12-24). ADR 0001 pins
   `ros2_control` ≥ 4.0.0, not these. Check what a fresh Pi actually gets.
 - **A skip build cannot run the real motors.** Launched with the mock off it prints
   `Could not create class of type rocko_env::Motor12VoltQuadEncoder` and the controllers never come

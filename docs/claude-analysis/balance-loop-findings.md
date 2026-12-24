@@ -735,9 +735,10 @@ upstream of it in `rocko_controllers.yaml` (`pitch_pid_controller`, `velocity_pi
 When the cutoff trips, the last controller in the chain writes `0.0`. Nothing upstream is told:
 `pitch_pid_controller` and `velocity_pid_controller` stay active and keep computing, and while the robot
 lies on the floor (or in someone's hands) nothing makes their error shrink, so an integral term can keep growing
-until it reaches its clamp (`i_clamp_max` / `i_clamp_min`). (The integral gains are currently 5.0 for the
-velocity loop and 0.0 for the pitch loop in `rocko_controllers.yaml`, so the wind-up is today the velocity
-loop's, and its clamp is +/-150, in degrees of target pitch, past the cutoff angle itself.)
+until it reaches its clamp (`i_clamp_max` / `i_clamp_min`). (Only the velocity loop has a non-zero
+integral gain in `rocko_controllers.yaml`, so the wind-up is today the velocity loop's. Its clamp was +/-150, in
+degrees of target pitch, past the cutoff angle itself, until 2026-12-24;
+[proposal 0017](../proposals/0017-clamp-the-target-lean.md) lowered it, which bounds the wind-up but does not reset it.)
 
 **Why it matters**
 
@@ -747,11 +748,16 @@ set the robot upright. The integrators are not reset by a trip or a re-arm.
 
 **Fix direction**
 
+**Re-activating the chain does not clear the integral today** (read from source 2026-12-24, not run): `pid_controller`
+declares `save_i_term` with default `true`, neither YAML sets it, and its reset on activation then keeps the integral.
+So every disable and enable carries it over too, up to the clamp. [Proposal 0019](../proposals/0019-clear-the-integral-on-enable.md)
+sets it to `false`; until then only restarting the controllers' process clears it.
+
 Reset or hold the upstream integrators on a trip (or on a re-arm), for example by re-activating the
-chain before the re-arm message (reported safer by the integrator; not tested), or by conditional
-integration while disarmed. Until it is fixed the robot procedure for a re-arm asks for the stick centred and
-for the cascade to be deactivated and reactivated (stage 4 journal, H-4 procedure step 9; the exact commands
-are not written, and activating an `*_add_feedforward_controller` itself re-arms it without the 10 deg check). Either changes control behaviour, so it needs the sim scenarios of
+chain before the re-arm message (needs proposal 0019; not tested), or by conditional
+integration while disarmed. Until proposal 0019 is applied, a re-arm needs the stick centred and
+`rocko.service` restarted; deactivating and reactivating the cascade (stage 4 journal, H-4 procedure step 9) keeps the
+integral, and activating an `*_add_feedforward_controller` itself re-arms it without the 10 deg check. Either changes control behaviour, so it needs the sim scenarios of
 next-steps row 2.3 to check and a person to check on a stand. Queue: [next-steps row 1.12](../next-steps.md).
 
 ---

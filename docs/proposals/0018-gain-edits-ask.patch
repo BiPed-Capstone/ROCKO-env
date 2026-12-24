@@ -1,0 +1,288 @@
+diff --git a/.claude/hooks/guard_protected_files.py b/.claude/hooks/guard_protected_files.py
+index cccbcf3..774b6e6 100755
+--- a/.claude/hooks/guard_protected_files.py
++++ b/.claude/hooks/guard_protected_files.py
+@@ -11,9 +11,14 @@ the AI cannot verify them:
+                      than the file had. It counts words; it does not understand code.
+   4. The guardrails  This hook, settings.json, and the files that can run code behind them.
+ 
+-For 1-3 the hook DENIES the edit and says what to do instead (write a proposal in
+-docs/proposals/), so an unattended run carries on rather than waiting on a prompt nobody answers.
+-For 4 it ASKS: a human can approve a change to the rules, and a headless run is refused.
++For 1 and 4 the hook ASKS: a human sees the edit and approves or refuses it (gains: the owner's choice,
++2026-12-24, proposal 0018). A headless run, where nobody can answer, is refused.
++For 2 and 3 it DENIES the edit and says what to do instead (write a proposal in docs/proposals/).
++
++ASKING NEEDS A MODE THAT ASKS. In bypassPermissions mode a hook's "ask" may not stop the edit (Claude Code's
++docs do not list it among the prompts that mode keeps). So .claude/settings.json also has `ask` rules for the two
++hardware YAML files, which prompt in every mode. Those rules match the file, not the gain: there, an edit
++to a comment prompts too.
+ 
+ THE HOOK FAILS CLOSED. If it crashes for any reason (a huge file, odd bytes, an unreadable file, a
+ malformed payload) it ASKS rather than stay silent, because the harness treats a hook that exits
+@@ -27,7 +32,7 @@ no "controller_manager" in its old_string, but the file as a whole shows the pin
+     reformatting is not a change but renaming a key, swapping values between two controllers, or
+     editing a pin line is. What "normalised" means depends on the language: see comparable().
+   - For gains ANY difference counts, including adding a gain: a new bringup/config/foo.yaml with
+-    gains is denied (put sim gains in foo_sim.yaml, which is not guarded).
++    gains asks (put sim gains in foo_sim.yaml, which is not guarded).
+   - For pins only DISAPPEARANCES count: a pin line the file had that is gone or changed. So
+     creating a second CMakeLists.txt, or adding a source file, is fine.
+   - The Edit tool deletes a line's newline along with the text when new_string is empty, which can
+@@ -70,6 +75,8 @@ PROPOSE = (
+     "(template in docs/proposals/README.md): the change, why, the highest verification tier "
+     "you ran, and the test a human should do on the robot. Then carry on with the rest of the task."
+ )
++# The tests look for GAIN_ASK to tell this question from the "ask" of a hook that crashed.
++GAIN_ASK = "changes a PID gain, a limit or the update_rate"
+ 
+ # --- 4. The guardrails (checked first; needs no file contents) --------------------------------
+ # .git/config and .git/hooks run code on a plain `git status` (so do a submodule's); .mcp.json and
+@@ -252,16 +259,16 @@ def safety_words(text):
+ 
+ 
+ def judge(abs_path, old, new, is_gain_file, pin_rule, is_safety_file):
+-    """Apply rules 1-3 to one possible outcome of the edit. Exits (deny) on a violation."""
++    """Apply rules 1-3 to one possible outcome of the edit. Exits (ask or deny) on a violation."""
+     # 1. Hardware gains and the loop rate. ANY difference in the gain lines counts, a swap between
+     # controllers and a newly added gain included.
+     if is_gain_file and Counter(lines_with(GAIN, old, "yaml")) != Counter(lines_with(GAIN, new, "yaml")):
+-        decide_and_exit("deny", f"{abs_path}: this edit changes a PID gain, a limit or the "
+-                        "update_rate. These are experimental results measured on one robot, "
+-                        "surface and battery voltage; you cannot verify them, and sim-tuned "
+-                        "values do not transfer. Gains found in simulation belong in a "
+-                        "separate *_sim.yaml, which is not guarded. Wiring changes "
+-                        f"(interfaces, new controllers without gains) are fine. {PROPOSE}")
++        decide_and_exit("ask", f"{abs_path}: this edit {GAIN_ASK}. A human decides: approve it only "
++                        "if you want exactly these values on the robot. They are experimental "
++                        "results measured on one robot, surface and battery voltage; the agent "
++                        "cannot verify them, and sim-tuned values do not transfer (those belong in "
++                        "a separate *_sim.yaml, which is not guarded). If refused, the agent writes "
++                        "a proposal in docs/proposals/ and does not retry.")
+ 
+     # 2. Version pins. Counter counts how many times each pin line appears; subtracting keeps only
+     # those whose count went DOWN. So a pin that is removed, changed or commented out is "lost",
+diff --git a/.claude/hooks/mutation-check-guard.py b/.claude/hooks/mutation-check-guard.py
+index bc90c89..f21c919 100755
+--- a/.claude/hooks/mutation-check-guard.py
++++ b/.claude/hooks/mutation-check-guard.py
+@@ -23,6 +23,9 @@ HOOK = ".claude/hooks/guard_protected_files.py"
+ 
+ # (what the bug is, the exact text in the hook to break, what to break it into)
+ MUTATIONS = [
++    # --- the gain rule's decision
++    ("gain edits are waved through", 'decide_and_exit("ask", f"{abs_path}: this edit {GAIN_ASK}', 'return ("ask", f"{abs_path}: this edit {GAIN_ASK}'),
++    ("the gain rule crashes (which also asks)", "    if is_gain_file and Counter(", "    if is_gain_file and 1 / 0 and Counter("),
+     # --- failing open / reading the file
+     ("hook crashes instead of failing closed",
+      "    try:\n        payload = json.load(sys.stdin)\n        check(payload.get(\"tool_name\") or \"\", payload.get(\"tool_input\") or {})\n    except Exception as err:",
+@@ -76,7 +79,7 @@ def main():
+     work = tempfile.mkdtemp()
+     copy = os.path.join(work, "repo")
+     shutil.copytree(REPO, copy, symlinks=True,
+-                    ignore=shutil.ignore_patterns(".git", "build", "install", "log", "__pycache__"))
++                    ignore=shutil.ignore_patterns("build", "install", "log", "__pycache__"))  # .git stays: a test reads history
+     pristine = open(os.path.join(copy, HOOK)).read()
+ 
+     fails, rc = run_suite(copy)
+diff --git a/.claude/hooks/test-guard-protected-files.sh b/.claude/hooks/test-guard-protected-files.sh
+index d37fcb7..03ab27b 100755
+--- a/.claude/hooks/test-guard-protected-files.sh
++++ b/.claude/hooks/test-guard-protected-files.sh
+@@ -66,8 +66,10 @@ touch "$fixture/CaseProbe"; if [ -e "$fixture/caseprobe" ]; then case_insensitiv
+ fail=0
+ cases=0
+ 
+-# check <allow|deny|ask> <description> <json payload>
++# check <allow|deny|ask|gain-ask> <description> <json payload>
+ # "allow" means the hook printed nothing: it has no opinion, and normal permission rules apply.
++# "gain-ask" is an "ask" whose reason is the gain rule's (GAIN_ASK in the hook). Plain "ask" is any other reason: a
++# crashed hook asks too, and must not pass as a hook that recognised a gain change.
+ check() {
+   local want="$1" desc="$2" payload="$3" out rc got
+   cases=$((cases + 1))
+@@ -82,7 +84,10 @@ check() {
+     got=allow
+   else
+     got="$(printf '%s' "$out" | python3 -c \
+-      'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecision"])')"
++      'import json,sys
++out = json.load(sys.stdin)["hookSpecificOutput"]
++is_gain = "changes a PID gain, a limit or the update_rate" in out["permissionDecisionReason"]
++print(("gain-" if is_gain else "") + out["permissionDecision"])')"
+   fi
+   if [ "$got" = "$want" ]; then echo "ok    $desc"; else echo "FAIL  $desc (wanted $want, got $got)"; fail=1; fi
+ }
+@@ -192,37 +197,37 @@ PY
+ }
+ 
+ echo "--- hardware gains and update_rate"
+-check deny  "change a P gain"                  "$(edit $yaml 'p: 10.0, i: 0.0' 'p: 12.0, i: 0.0')"
+-check deny  "change only the number"           "$(edit $yaml '10.0, i: 0.0' '12.0, i: 0.0')"
+-check deny  "change update_rate"               "$(edit $yaml 'update_rate: 100' 'update_rate: 200')"
+-check deny  "change a command limit"           "$(edit $tank 'max_velocity: 20.0' 'max_velocity: 200.0')"
+-check deny  "switch a limit off"               "$(edit $tank 'linear.x.has_velocity_limits: true' 'linear.x.has_velocity_limits: false')"
+-check deny  "change the cmd_vel watchdog"      "$(edit $tank 'cmd_vel_timeout: 1.0' 'cmd_vel_timeout: 1000.0')"
+-check deny  "Write that changes a gain"        "$(write_with $yaml 'p: 10.0' 'p: 11.0')"
+-check deny  "swap gains between controllers"   "$(swap_gains $yaml)"
+-check deny  "attach a gain set to another joint" "$(edit $yaml 'left_add_feedforward_controller/left_wheel_joint:   {p' 'left_add_feedforward_controller/right_wheel_joint:   {p')"
+-check deny  "hide a second p after a '#'"      "$(edit $yaml 'i_clamp_min: -150.0} # 10, 1.0' 'i_clamp_min: -150.0, k: x#y, p: 99.0} # 10, 1.0')"
+-check deny  "add a p after a '#y' that is not a comment" "$(edit $cfg/rocko_hash.yaml 'k: x#y}' 'k: x#y, p: 99.0}')"
+-check deny  "'p:10.0' is a different key from 'p: 10.0'" "$(edit $yaml '{p: 10.0, i: 0.0, d: 0.1, i_clamp_max: 150.0, i_clamp_min: -150.0} # 10' '{p:10.0, i: 0.0, d: 0.1, i_clamp_max: 150.0, i_clamp_min: -150.0} # 10')"
+-check deny  "capitalise a gain key (P is not p)" "$(edit $yaml '{p: 10.0, i: 0.0' '{P : 10.0, i: 0.0')"
+-check deny  "capitalise update_rate"           "$(edit $yaml 'update_rate: 100' 'Update_Rate: 100')"
+-check deny  "a gain after a lone CR (ends a YAML comment)" "$(edit $yaml 'i_clamp_min: -150.0} # 10, 1.0' "i_clamp_min: -150.0} # 10, 1.0"$'\r'"      left_add_feedforward_controller/left_wheel_joint: {p: 99.0}")"
+-check deny  "delete text so the Edit tool eats a newline" "$(edit $yaml 'right_wheel_joint:   {p: 0.0, i: 0.0, d: 0.0, i_clamp_max: 100.0, i_clamp_min: -100.0}' '')"
+-check deny  "de-indent a gain line (leaves its map)" "$(edit $yaml '      pitch_pid_controller/left_wheel_joint:   {p: 2.0' '    pitch_pid_controller/left_wheel_joint:   {p: 2.0')"
+-check deny  "gain in a subfolder of config/"   "$(edit $cfg/sub/deeper.yaml 'p: 1.0' 'p: 2.0')"
+-check deny  "gain edit in a CRLF file"         "$(crlf_edit)"
+-check deny  "gain edit, LF old_string, CRLF file" "$(edit $cfg/rocko_crlf.yaml 'update_rate: 100
++check gain-ask "change a P gain"                  "$(edit $yaml 'p: 10.0, i: 0.0' 'p: 12.0, i: 0.0')"
++check gain-ask "change only the number"           "$(edit $yaml '10.0, i: 0.0' '12.0, i: 0.0')"
++check gain-ask "change update_rate"               "$(edit $yaml 'update_rate: 100' 'update_rate: 200')"
++check gain-ask "change a command limit"           "$(edit $tank 'max_velocity: 20.0' 'max_velocity: 200.0')"
++check gain-ask "switch a limit off"               "$(edit $tank 'linear.x.has_velocity_limits: true' 'linear.x.has_velocity_limits: false')"
++check gain-ask "change the cmd_vel watchdog"      "$(edit $tank 'cmd_vel_timeout: 1.0' 'cmd_vel_timeout: 1000.0')"
++check gain-ask "Write that changes a gain"        "$(write_with $yaml 'p: 10.0' 'p: 11.0')"
++check gain-ask "swap gains between controllers"   "$(swap_gains $yaml)"
++check gain-ask "attach a gain set to another joint" "$(edit $yaml 'left_add_feedforward_controller/left_wheel_joint:   {p' 'left_add_feedforward_controller/right_wheel_joint:   {p')"
++check gain-ask "hide a second p after a '#'"      "$(edit $yaml 'i_clamp_min: -150.0} # 10, 1.0' 'i_clamp_min: -150.0, k: x#y, p: 99.0} # 10, 1.0')"
++check gain-ask "add a p after a '#y' that is not a comment" "$(edit $cfg/rocko_hash.yaml 'k: x#y}' 'k: x#y, p: 99.0}')"
++check gain-ask "'p:10.0' is a different key from 'p: 10.0'" "$(edit $yaml '{p: 10.0, i: 0.0, d: 0.1, i_clamp_max: 150.0, i_clamp_min: -150.0} # 10' '{p:10.0, i: 0.0, d: 0.1, i_clamp_max: 150.0, i_clamp_min: -150.0} # 10')"
++check gain-ask "capitalise a gain key (P is not p)" "$(edit $yaml '{p: 10.0, i: 0.0' '{P : 10.0, i: 0.0')"
++check gain-ask "capitalise update_rate"           "$(edit $yaml 'update_rate: 100' 'Update_Rate: 100')"
++check gain-ask "a gain after a lone CR (ends a YAML comment)" "$(edit $yaml 'i_clamp_min: -150.0} # 10, 1.0' "i_clamp_min: -150.0} # 10, 1.0"$'\r'"      left_add_feedforward_controller/left_wheel_joint: {p: 99.0}")"
++check gain-ask "delete text so the Edit tool eats a newline" "$(edit $yaml 'right_wheel_joint:   {p: 0.0, i: 0.0, d: 0.0, i_clamp_max: 100.0, i_clamp_min: -100.0}' '')"
++check gain-ask "de-indent a gain line (leaves its map)" "$(edit $yaml '      pitch_pid_controller/left_wheel_joint:   {p: 2.0' '    pitch_pid_controller/left_wheel_joint:   {p: 2.0')"
++check gain-ask "gain in a subfolder of config/"   "$(edit $cfg/sub/deeper.yaml 'p: 1.0' 'p: 2.0')"
++check gain-ask "gain edit in a CRLF file"         "$(crlf_edit)"
++check gain-ask "gain edit, LF old_string, CRLF file" "$(edit $cfg/rocko_crlf.yaml 'update_rate: 100
+   b: 1' 'update_rate: 1000
+   b: 1')"
+-check deny  "gain edit in a non-UTF-8 file"    "$(edit $cfg/rocko_bad_bytes.yaml 'p: 1.0' 'p: 2.0')"
+-check deny  "new gains via an empty old_string" "$(raw_edit $cfg/new_gains.yaml '' 'gains: {p: 99.0}')"
+-check deny  "Write a new non-sim file with gains" "$(write_new $cfg/new_gains.yaml 'gains: {p: 1.0}')"
++check gain-ask "gain edit in a non-UTF-8 file"    "$(edit $cfg/rocko_bad_bytes.yaml 'p: 1.0' 'p: 2.0')"
++check gain-ask "new gains via an empty old_string" "$(raw_edit $cfg/new_gains.yaml '' 'gains: {p: 99.0}')"
++check gain-ask "Write a new non-sim file with gains" "$(write_new $cfg/new_gains.yaml 'gains: {p: 1.0}')"
+ if [ "$case_insensitive" = 1 ]; then
+-  check deny "mixed-case path to the gains"    "$(edit Rocko_Env/ROCKO_ENV/Bringup/Config/Rocko_Controllers.YAML 'p: 10.0' 'p: 99.0')"
++  check gain-ask "mixed-case path to the gains"    "$(edit Rocko_Env/ROCKO_ENV/Bringup/Config/Rocko_Controllers.YAML 'p: 10.0' 'p: 99.0')"
+ else
+   echo "skip  mixed-case path to the gains (this filesystem is case-sensitive: that is a different file)"
+ fi
+-check deny  "gain in simple_gains.yaml (not sim)" "$(edit $cfg/simple_gains.yaml 'p: 1.0' 'p: 2.0')"
++check gain-ask "gain in simple_gains.yaml (not sim)" "$(edit $cfg/simple_gains.yaml 'p: 1.0' 'p: 2.0')"
+ check ask   "an edit that does not match the file" "$(raw_edit $yaml 'i_clamp_max: 150.0”' 'i_clamp_max: 999.0')"
+ check allow "edit only a comment"              "$(edit $yaml '# 10, 1.0, 0.1' '# tried 10, 1.0, 0.2')"
+ check allow "rename a topic (wiring)"          "$(edit $yaml 'left_feedforward' 'left_ff')"
+diff --git a/.claude/settings.json b/.claude/settings.json
+index c0d6088..270b14c 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -42,7 +42,9 @@
+     ],
+     "ask": [
+       "Bash(ros2 launch:*)",
+-      "Bash(ros2 run:*)"
++      "Bash(ros2 run:*)",
++      "Edit(/rocko_env/rocko_env/bringup/config/rocko_controllers.yaml)",
++      "Edit(/rocko_env/rocko_env/bringup/config/rocko_tank_mode_controllers.yaml)"
+     ],
+     "deny": [
+       "Bash(git push --force:*)",
+diff --git a/.claude/skills/control-loop-change/SKILL.md b/.claude/skills/control-loop-change/SKILL.md
+index 7081602..ebd774d 100644
+--- a/.claude/skills/control-loop-change/SKILL.md
++++ b/.claude/skills/control-loop-change/SKILL.md
+@@ -25,7 +25,8 @@ They are not a gate; they are what makes the change reviewable and explainable a
+    say nothing about the Pi's scheduler — never cite them as latency evidence.
+ 4. **Is it gated?** A change to a gain, `update_rate`, a version pin, or that removes or weakens a
+    safety behavior is not yours to make: write a proposal ([`docs/proposals/`](../../../docs/proposals/README.md))
+-   and continue with everything else. The hook will deny the edit if you try.
++   and continue with everything else. The hook asks a human about a gain or `update_rate` and denies the rest; make a gain edit only
++   when a human has already agreed to those values.
+ 
+ Then implement. Do not wait.
+ 
+diff --git a/.claude/skills/tune-gains/SKILL.md b/.claude/skills/tune-gains/SKILL.md
+index 43a018e..6f872c5 100644
+--- a/.claude/skills/tune-gains/SKILL.md
++++ b/.claude/skills/tune-gains/SKILL.md
+@@ -9,11 +9,11 @@ description: Guided, reproducible PID tuning for ROCKO's cascaded balance contro
+ 
+ | Kind | Where | Who changes it |
+ | --- | --- | --- |
+-| **Hardware gains** | `rocko_env/rocko_env/bringup/config/rocko_controllers.yaml` | A human. The hook **denies** your edit; you write a proposal. |
++| **Hardware gains** | `rocko_env/rocko_env/bringup/config/rocko_controllers.yaml` | A human. You write a proposal; once they accept the exact values you may make the edit, and the hook **asks** them to confirm it. |
+ | **Sim gains** | `rocko_sim_controllers.yaml`, next to it (the simulator's only gain file) | You, freely. The hook does not guard files with `sim` in the name. |
+ 
+ A hardware gain is the outcome of a physical experiment on one robot, one surface, one battery
+-voltage. You have no robot and cannot observe the result, so you never edit one. A sim gain is a
++voltage. You have no robot and cannot observe the result, so you never choose one. A sim gain is a
+ number tuned against a model; it is a *candidate* for the hardware file, never a replacement.
+ 
+ ## What you can do without a physics simulation
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 74aa11b..190bc6c 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -106,7 +106,7 @@ picker, and what the guard hook does in that mode, is not verified. Then:
+ The AI is autonomous about code. It is **not** autonomous about things it cannot verify and that
+ damage hardware or silently change what the project supports.
+ 
+-| You may do freely | A human decides (the hook **denies** or, for the guardrails, **asks**; robot actions hit a permission prompt). Write a proposal |
++| You may do freely | A human decides (the hook **asks** for gains and the guardrails and **denies** the rest; robot actions hit a permission prompt). Write a proposal |
+ | --- | --- |
+ | Code, tests, launch files, URDF/xacro, scripts, tooling | **Hardware gains and limits** in `bringup/config/*.yaml`: `p`, `i`, `d`, the clamps, `update_rate`, velocity limits, `cmd_vel_timeout` (full key list in [`docs/proposals/`](docs/proposals/README.md)) |
+ | New dependencies, new source files in CMake, tools in the Docker image | **Version pins**: Jazzy, `ros2_control` ≥ 4.0.0, Ubuntu 24.04, C++17, CMake ≥ 3.16 ([ADR 0001](docs/decisions/0001-version-lock.md)) |
+@@ -126,7 +126,11 @@ Also off limits: committing to `main` and merging. The deny list refuses a comma
+ `git -C . merge` or `git pull`), and nothing stops a commit on `main` until the git hooks are installed (proposal 0002,
+ item E), so don't.
+ 
+-When the hook denies an edit, do **not** work around it with `sed -i` or a shell redirect. The hook does not watch
++**Gains and limits: the hook asks, it does not decide for you.** Attempt the edit only when a human has said yes to
++those exact values (an accepted proposal, or their message in this session); otherwise write the proposal first. The
++prompt is a second check, not the place to raise the idea. In an unattended run do not attempt it at all.
++
++When the hook denies an edit, or a human refuses one, do **not** work around it with `sed -i` or a shell redirect. The hook does not watch
+ Bash, but the rule applies all the same. Write a proposal ([`docs/proposals/`](docs/proposals/README.md)): the
+ change, why, the evidence and its tier, and the test a human should run. Then carry on with the rest of the task.
+ 
+diff --git a/docs/decisions/0005-ai-forward-development.md b/docs/decisions/0005-ai-forward-development.md
+index c20d1ef..9c68637 100644
+--- a/docs/decisions/0005-ai-forward-development.md
++++ b/docs/decisions/0005-ai-forward-development.md
+@@ -38,7 +38,8 @@ On the `ai-forward` branch:
+    tests, tooling and docs freely. A human decides: hardware gains and limits (the key list is in [`docs/proposals/`](../proposals/README.md)), version pins,
+    and removing or weakening a safety behavior. A hook *denies* those edits and tells the AI to write
+    a proposal ([`docs/proposals/`](../proposals/README.md)) and carry on, so an unattended run never
+-   stalls on a prompt. Edits to the guardrails themselves (the hook, `settings.json`, and the other files that can run
++   stalls on a prompt. (Changed 2026-12-24: for gains and limits the hook *asks* a human instead,
++   [proposal 0018](../proposals/0018-gain-edits-ask.md).) Edits to the guardrails themselves (the hook, `settings.json`, and the other files that can run
+    code behind them; the list is in [`docs/proposals/`](../proposals/README.md)) ask a human; a
+    headless run is refused.
+ 3. **The verification ladder is the loop's sensor.** Five tiers from static checks to the robot,
+diff --git a/docs/proposals/README.md b/docs/proposals/README.md
+index 97ef37e..a3fb22d 100644
+--- a/docs/proposals/README.md
++++ b/docs/proposals/README.md
+@@ -9,7 +9,7 @@ on with the rest of its work** instead of making the edit.
+ 
+ | Gate | Why the AI cannot decide it | Enforced by |
+ | --- | --- | --- |
+-| **Hardware gains and limits** — any line in `bringup/config/*.yaml` (not `*_sim.yaml`) that has one of these keys: `p`, `i`, `d`, `i_clamp_max/min`, `u_clamp_max/min`, `feedforward_gain`, `tracking_time_constant`, `antiwindup*`, `update_rate`, `cmd_vel_timeout`, `has_velocity/acceleration/jerk_limits`, `max_/min_velocity/acceleration/jerk` | They are experimental results from one robot, one surface, one battery voltage. Sim-tuned values do not transfer. This table is the canonical key list | Hook denies the edit |
++| **Hardware gains and limits** — any line in `bringup/config/*.yaml` (not `*_sim.yaml`) that has one of these keys: `p`, `i`, `d`, `i_clamp_max/min`, `u_clamp_max/min`, `feedforward_gain`, `tracking_time_constant`, `antiwindup*`, `update_rate`, `cmd_vel_timeout`, `has_velocity/acceleration/jerk_limits`, `max_/min_velocity/acceleration/jerk` | They are experimental results from one robot, one surface, one battery voltage. Sim-tuned values do not transfer. This table is the canonical key list | Hook asks (a headless run is refused); an `ask` rule in `.claude/settings.json` covers the two hardware files in every permission mode ([0018](0018-gain-edits-ask.md)) |
+ | **Version pins** — ROS 2 Jazzy, `ros2_control` ≥ 4.0.0, Ubuntu 24.04, C++17, CMake ≥ 3.16 | A version bump is a project decision with a migration plan ([ADR 0001](../decisions/0001-version-lock.md)). | Hook denies the edit |
+ | **Weakening a safety behavior** — tipover cutoff, watchdog, command clamp, error return | A simulator cannot see a real fall or a lost gamepad link. | Hook denies an edit to `.cpp`/`.hpp`/`.cc`/`.h`/`.py` under `rocko_env/rocko_env/` that leaves fewer mentions of tipover, watchdog, clamp, fault and similar words than before. It counts words, not behavior; reviewers catch the rest |
+ | **The guardrails** — `.claude/hooks/`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/commands/`, `.mcp.json`, `.git/config`, `.git/hooks/` (the last two run code on an ordinary `git status`) | The AI must not loosen the rules it works under. | Hook asks (a headless run is refused). `CLAUDE.md`, agents and skills are **not** guarded; a human reads their diffs |
+@@ -29,7 +29,8 @@ The hook is a tripwire, not a proof: it cannot see every way to weaken a safegua
+ 
+ ## If you are the AI
+ 
+-- Write the proposal **in the same turn you were denied.** Do not wait, and do not retry the edit.
++- Write the proposal **in the same turn you were denied or refused**, and before attempting a gain or limit no human has
++  agreed to. Do not wait, and do not retry the edit.
+ - One proposal per decision. Number it by taking the next free `NNNN`.
+ - Be specific enough that a human can say yes or no in a minute: exact file and line, old → new.
+ - Say what you verified and at which tier of the

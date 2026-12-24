@@ -331,7 +331,8 @@ S2B_FALL_S=1.0         # [s] with the pitch loop's sign flipped the linear model
                        #   (1.218 per cycle, sim-plant.md §7.2): 2 -> 35 deg in ~0.2 s. 1.0 s is
                        #   generous and far below AB_MIN_FALL_S, so a slow drift cannot pass for it
 AB_RECORD_S=20         # [s] long enough to see the as-built fall (AB falls at 9.3-10.0 s with the
-                       #   hardware gains, and at about 4.1 s with the sim gains of 2026-11-24, p -12.5)
+                       #   hardware gains, at about 4.1 s with the sim gains of 2026-11-24, p -12.5,
+                       #   and at about 6.9 s since proposal 0017 clamped the target lean, 2026-12-24)
 AB_MIN_FALL_S=3.0      # [s] AB must fall by a slow run-away (linear model: a real pole at +0.82 /s),
                        #   not at once: a fall before 3 s would be a different fault
 

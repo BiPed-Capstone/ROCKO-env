@@ -58,5 +58,10 @@ velocity_pid_controller:
       # Signs flipped 2026-11-24 by the owner, proposal 0006 option A: the encoder reads positive when a positive command
       # drives the robot (s_v measured on a stand), so the velocity loop needs negative gains to correct a speed error
       # instead of running away. Magnitudes unchanged (were p 2.0, i 5.0, d 0.2); they are not tuned values.
-      pitch_pid_controller/left_wheel_joint:   {p: -2.0, i: -5.0, d: -0.2, i_clamp_max: 150.0, i_clamp_min: -150.0}
-      pitch_pid_controller/right_wheel_joint:   {p: -2.0, i: -5.0, d: -0.2, i_clamp_max: 150.0, i_clamp_min: -150.0}
+      # The output is the TARGET LEAN [deg] handed to the pitch loop, clamped to +-5 deg (proposal 0017, accepted by the
+      # owner 2026-12-24). 5 is chosen, not tuned: a few degrees is enough to drive, and it stays well inside the 10 deg
+      # within which the robot counts as upright after a tipover. The old +-150 let the integral term wind the target up
+      # until it drowned out the real lean (the likely cause of the one-way wheel spin on the 2026-11-25 floor test).
+      # u_clamp limits the whole output; i_clamp limits the integral term's share to the same +-5 deg.
+      pitch_pid_controller/left_wheel_joint:   {p: -2.0, i: -5.0, d: -0.2, i_clamp_max: 5.0, i_clamp_min: -5.0, u_clamp_max: 5.0, u_clamp_min: -5.0}
+      pitch_pid_controller/right_wheel_joint:   {p: -2.0, i: -5.0, d: -0.2, i_clamp_max: 5.0, i_clamp_min: -5.0, u_clamp_max: 5.0, u_clamp_min: -5.0}

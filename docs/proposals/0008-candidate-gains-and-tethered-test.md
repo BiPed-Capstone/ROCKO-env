@@ -34,8 +34,8 @@ of target pitch per (m/s) for the velocity loop):
 | | `d` | -0.2 | -0.2 |
 
 The negative velocity gains are proposal 0006 option A (the encoder reads positive under a positive command). The
-pitch loop's clamps stay at ±150. The velocity loop's clamps are [proposal 0017](0017-clamp-the-target-lean.md)'s
-question (±5 deg; with `i = 0` only its output clamp, `u_clamp`, can act); the candidates pass the simulation with
+pitch loop's clamps stay at ±150. The velocity loop's clamps are [proposal 0017](0017-clamp-the-target-lean.md)'s,
+accepted 2026-12-24 (±5 deg; with `i = 0` only its output clamp, `u_clamp`, can act); the candidates pass the simulation with
 and without it. A human makes the edit and keeps the old values in a comment, as the file does today.
 
 ## Why
@@ -58,7 +58,7 @@ so a human needs a concrete, bounded set to try, with the test to try it. This i
    was built and loaded on the Pi, balance left disabled ([journal](../journal/2026-11-24-pitch-d-term-from-the-gyro.md)); its stand test is still to do.
 5. **Open:** [proposal 0004](0004-safety-thresholds.md)'s thresholds confirmed by a human: the tipover cutoff (35 deg
    of reported pitch), its 10 deg re-arm band, the teleop watchdog (0.2 s).
-6. **Open:** [proposal 0017](0017-clamp-the-target-lean.md) decided, the 2026-11-25 pitch offset pulled and built on the
+6. **Open:** [proposal 0017](0017-clamp-the-target-lean.md) (accepted 2026-12-24) built on the Pi and its stand test done, the 2026-11-25 pitch offset pulled and built on the
    Pi (level reads about 0), and the pitch read at the robot's balance point (0017's test, step 1).
 7. The Pi has the build in which those exist (`git log` shows the commit) and the battery is charged.
    Record its voltage; do not invent a pass threshold.

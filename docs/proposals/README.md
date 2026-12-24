@@ -88,8 +88,10 @@ deciding takes the robot or only a desk.
 
 | # | What you decide | Needs | Gate |
 | --- | --- | --- | --- |
-| [0017](0017-clamp-the-target-lean.md) | Clamp the velocity loop's target lean to ±5 deg (from ±150): the likely cause, reasoned not recorded, of the one-way wheel spin on the 2026-11-25 floor test | desk to decide; robot to test | hardware limit |
+| [0017](0017-clamp-the-target-lean.md) | Nothing to decide (accepted 2026-12-24: the target lean is clamped to ±5 deg): run its robot test | robot | hardware limit |
 | [0016](0016-pitch-d-term-from-the-gyro.md) | Nothing to decide (accepted and applied 2026-11-24): run its robot test | robot | wiring of the pitch controller |
+| [0019](0019-clear-the-integral-on-enable.md) | Clear the velocity loop's integral at every enable (`save_i_term: false`); today a disable keeps it | desk to decide; robot to test | hardware file (gains map) |
+| [0018](0018-gain-edits-ask.md) | Apply the patch that makes the guard ask about gain and limit edits instead of refusing them (you asked for it 2026-12-24) | desk (one command) | guardrail |
 | [0008](0008-candidate-gains-and-tethered-test.md) | Sim-tuned candidate gains for `rocko_controllers.yaml`, with preconditions and a tethered test (nothing tested on a robot) | robot | hardware gains |
 | [0004](0004-safety-thresholds.md) | Confirm the proposed safety thresholds (watchdog, tipover, IMU faults, motor) | desk; some want a robot check | hardware limits |
 | [0013](0013-tank-mode-motor-breakaway.md) | The motors' dead band: add a per-motor stiction duty (A), or change nothing (C); matters for balancing, where commands stay near zero | robot (bench measurement) | hardware limit |

@@ -105,7 +105,7 @@ meaning, or it tests a different robot.
 
 ### 2.2 What each PID consumes and produces
 
-Both loops are `pid_controller/PidController` from `ros2_controllers` (4.42.1 in the container, per the
+Both loops are `pid_controller/PidController` from `ros2_controllers` (version: the
 [ladder](verification-ladder.md)). Per that package's implementation (upstream, not re-read for this
 page), each cycle it computes `error = reference − state` and
 `output = p·error + (integral term) + d·(error − previous error)/dt`. The derivative is of the
@@ -113,7 +113,7 @@ page), each cycle it computes `error = reference − state` and
 
 | Loop (YAML lines) | Input error | Output | Gains (YAML), with units |
 | --- | --- | --- | --- |
-| `velocity_pid_controller` (`rocko_controllers.yaml`) | reference "m/s" − measured velocity state (m/s, U-2) | **target pitch, degrees** (it is written into `pitch_pid_controller`'s reference, compared with pitch in degrees) | p = 2.0 °/(m/s); i = 5.0 °/m; d = 0.2 °·s²/m; integral clamp ±150 °, i.e. the integrator alone may ask for 150° of lean, far past the 35° tipover angle of finding H-4 |
+| `velocity_pid_controller` (`rocko_controllers.yaml`) | reference "m/s" − measured velocity state (m/s, U-2) | **target pitch, degrees** (it is written into `pitch_pid_controller`'s reference, compared with pitch in degrees) | p = -2.0 °/(m/s); i = -5.0 °/m; d = -0.2 °·s²/m; the output (the target lean) and the integral share are clamped ([proposal 0017](../proposals/0017-clamp-the-target-lean.md); limits in the YAML). Until 2026-12-24 only the integral was, at ±150°, far past the 35° tipover angle of finding H-4. |
 | `pitch_pid_controller` (`:20-36`) | target pitch (°) − measured pitch (°) | **wheel command, rad/s** (after the feedforward is added) | p = 10.0 (rad/s)/°, i.e. 573 (rad/s)/rad; i = 0; d = 0.1 (rad/s)/(°/s) |
 
 **The D term with a rate (finding H-6).** `pitch_pid_controller` lists
@@ -180,7 +180,7 @@ are a different list; where one of these is also a finding there, the entry says
 - **U-5 · The velocity reference asks for more than the wheels can give.** Full stick is ±10 "m/s"
   (`linear_scale` in `Joystick.py`; now `FULL_LINEAR_M_S` in `BalanceTeleop.py`, whose default cap is 0.5 m/s). The wheels' no-load ground speed is about 5.3 m/s with the belt (7.2 m/s
   without), at 12 V, before any load. A full-stick request therefore saturates the motors and winds up
-  the velocity loop's integrator (clamped only at ±150°).
+  the velocity loop's integrator, up to its clamp ([proposal 0017](../proposals/0017-clamp-the-target-lean.md)).
 - **U-6 · Geometry disagrees too.** Wheel radius: §4.2. Wheel separation: 0.1 m (`rocko_description.urdf.xacro:49`, `:85`, ±0.05 m), 0.32 m (`rocko_tank_mode_controllers.yaml:15`) and 0.356 m
   (`wheel_distance` in `DiffDriveController.__init__`, declared and never used). The planar sim needs no separation.
 

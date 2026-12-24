@@ -1,6 +1,7 @@
 # Proposal 0017 — Clamp the velocity loop's target lean to ±5 degrees
 
-- **Status:** Open
+- **Status:** Accepted 2026-12-24 by the owner; applied in both YAML files
+  ([journal](../journal/2026-12-24-apply-lean-clamp.md)). **The robot test below has not been run.**
 - **Gate:** hardware gains and limits (`i_clamp_*`, `u_clamp_*` in `rocko_controllers.yaml`; the hook guards them)
 - **Raised:** 2026-11-25, built on `2772ac5`, run journal:
   [2026-11-25 level pitch offset and lean clamp](../journal/2026-11-25-level-pitch-offset-and-lean-clamp.md)
@@ -38,7 +39,7 @@ wheels spun the same way, until the tipover cutoff tripped (twice, in both direc
 there was no recording, so what follows is the reasoning, not a measurement:
 
 - The velocity loop turns wheel speed into a target lean. Its integral term (`i = -5`) adds 5 deg of target lean per
-  second at 1 m/s of wheel speed, up to `i_clamp` ±150 deg, which is no limit at all.
+  second at 1 m/s of wheel speed. Until 2026-12-24 the only bound was `i_clamp` ±150 deg, which is no limit at all.
 - The pitch loop (`pitch_pid_controller`, `p = 10`) commands about `10 x (target lean - pitch)`. With the wheels spinning, the target keeps growing, which
   spins them faster. On a balancing robot the body would lean and slow them; held by hand, or falling, it cannot. So
   within seconds `10 x target` is far larger than anything the real lean contributes.
@@ -47,14 +48,14 @@ there was no recording, so what follows is the reasoning, not a measurement:
   2026-11-25 the robot standing level read +10.1 deg (the pitch offset was wrong; it is fixed in the same run), so the
   wheels would have started turning at enable, the same way every time.
 - An offline model with estimated parameters, and with the clamps acting as `pid_controller`'s parameter descriptions
-  say, shows the same lock (Evidence, the held-body rows): with the YAML as it is, the wheels keep their first
+  say, shows the same lock (Evidence, the held-body rows): with the YAML as it was then, the wheels keep their first
   direction after the lean is reversed; with both clamps at ±5 deg they reverse with it. Nothing was recorded on the robot.
 
 A ±5 deg clamp keeps the target lean inside what a balancing robot ever needs (the re-arm band is 10 deg, the cutoff 35)
 and caps the integral's share at the same 5 deg. With the target at most 5 deg, the pitch loop's P term is at most
-`10 x (5 + |pitch|)`, so beyond 5 deg the real lean decides the direction. How `u_clamp` and `legacy` anti-windup act is
-taken from the parameter descriptions in the installed `pid_controller_parameters.hpp` and `control_toolbox`'s
-`pid.hpp`; it was not read from their source or tested.
+`10 x (5 + |pitch|)`, so beyond 5 deg the real lean decides the direction. How `u_clamp` and `legacy` anti-windup act was
+first taken from the parameter descriptions; on 2026-12-24 two reviewers read `control_toolbox` 4.11.1's `pid.cpp`, and
+it does the same: the stored integral is clamped every cycle, then the output.
 
 ## Evidence
 
@@ -63,7 +64,7 @@ taken from the parameter descriptions in the installed `pid_controller_parameter
 | The keys exist in this `pid_controller` (4.42.1, Jazzy, `control_toolbox` 4.11.1) | read from the installed `pid_controller_parameters.hpp` in the dev container | `u_clamp_max/min` (default ±infinity), `i_clamp_max/min`, `antiwindup_strategy` (default `legacy`) |
 | The owner's test: one-direction spin in both lean directions, cutoff trips both ways | 4, the owner, 2026-11-25 | service log only (two trips at 35 deg); **no recording** |
 | The simulation's tuned velocity loop uses `i = 0` | `rocko_sim_controllers.yaml` | so the sim never showed this windup |
-| The owner's test with the body held: hardware gains, a person holding the lean (enabled level 3 s, leaned back 10 deg 3 s, then forward 10 deg 4 s), on the floor | offline model, `python3 -I sim/cascade_linearisation.py --floor-test` (2026-11-25; estimated plant, the clamps as `pid_controller` describes them, not from its source) | **as the YAML is: the wheels never reverse**: old offset (level read +10.1), -5.2 m/s after all three holds; new offset, +5.2 m/s after leaning back and still +5.2 m/s after leaning forward; the target lean reaches ±160 deg. **With both clamps at ±5: they reverse with the lean** (new offset: +5.2 then -5.2 m/s; the target stays at ±5). Held at one lean, both versions follow its sign; the clamp only bounds the speed below a 5 deg lean (about 2.5 to 3.1 m/s instead of 5.2) |
+| The owner's test with the body held: hardware gains, a person holding the lean (enabled level 3 s, leaned back 10 deg 3 s, then forward 10 deg 4 s), on the floor | offline model, `python3 -I sim/cascade_linearisation.py --floor-test` (2026-11-25; since the edit was applied its rows are "before 0017" and "as the YAML is"; estimated plant, the clamps as `pid_controller` describes them, not from its source) | **before 0017: the wheels never reverse**: old offset (level read +10.1), -5.2 m/s after all three holds; new offset, +5.2 m/s after leaning back and still +5.2 m/s after leaning forward; the target lean reaches ±160 deg. **With both clamps at ±5: they reverse with the lean** (new offset: +5.2 then -5.2 m/s; the target stays at ±5). Held at one lean, both versions follow its sign; the clamp only bounds the speed below a 5 deg lean (about 2.5 to 3.1 m/s instead of 5.2) |
 | The clamp does not break the simulation | Tier 3, `verify_sim.sh scenarios` once with both clamps at ±5 in `rocko_sim_controllers.yaml`, then reverted (2026-11-25, on top of `49edea5` with only the sim YAML changed for the run and restored after, journal [2026-11-25 offline work](../journal/2026-11-25-offline-sim-work.md)) | U, I, V, K PASS, S2b and AB ok (thresholds unchanged). The clamp acted: AB (the as-built loop, expected to fall) fell at 6.87 s instead of about 4.1 s, and U's late \|pitch\| rose from about 0.05 to 0.22 deg (limit in `verify_sim.sh`) |
 | That the clamp fixes the one-direction spin on the robot | **none** | not run: it is the change being proposed |
 
@@ -81,20 +82,30 @@ taken from the parameter descriptions in the installed `pid_controller_parameter
 Wheels off the ground first, recorded ([record a run](../guides/record-a-run.md): the dashboard's Record, or
 `record:=true`), battery voltage and surface noted.
 
-1. Apply the edit; on the Pi, as the `rocko` user, `cd ~/ROCKO-env && git pull && ./build_ros.sh`, then
+1. The edit is applied; on the Pi, as the `rocko` user,
+   `cd ~/ROCKO-env && git pull && rm -rf build install log && ./build_ros.sh` (from clean, because the IMU plugin was
+   renamed on 2026-11-26), then
    `sudo systemctl restart rocko.service` ([run on the Pi](../guides/run-on-the-pi.md)).
    **Before the first enable**, hold the robot at the point where it balances by itself (centre of mass over the
    axle) and read the pitch on the dashboard: since the 2026-11-25 offset, level reads 0, but the balance point may
    not. If it reads near 10 deg either way, stop: the enable band and this clamp both assume a balance point near 0.
+   The service comes up in tank mode, disabled: select balance mode with LT+RT+RB after every restart.
+   **Check that the robot loaded the clamp:** in balance mode, still disabled, in `pi/rocko_shell.sh`,
+   `ros2 param get /velocity_pid_controller gains.pitch_pid_controller/left_wheel_joint.u_clamp_max` must print 5.0.
+   **Before every enable after the first**, run `sudo systemctl restart rocko.service`: disabling does not clear the
+   velocity loop's integral ([proposal 0019](0019-clear-the-integral-on-enable.md)), so the last run's wind-up, up to
+   5 deg of target lean, would start the next one.
 2. **Stand, wheels off the ground:** balance mode, hold the robot level and still, enable (LB+RB). The wheels will turn
    (there is no floor to balance on); success is that they settle to a bounded speed instead of running up to full,
    and that leaning the robot past 5 deg either way reverses them. (The model's guess, not a pass threshold: held
    level the wheels may barely turn; at 0.5 to 2 deg of lean about 2.5 to 3.1 m/s, against about 5.2 m/s at full
    duty.) Disable after about 10 s.
-3. **Floor, tethered:** the same as the owner's 2026-11-25 test. Success: the wheels follow the lean (lean forward,
+3. **Floor, tethered** (restart the service and select balance mode first, as in step 1): the same as the owner's 2026-11-25 test. Success: the wheels follow the lean (lean forward,
    wheels drive forward) instead of always one way.
 4. **Abort** (LB+RB or cut power) if a wheel runs away, the wheels drive against the lean, or anything buzzes.
 
 ## Outcome
 
-(Human fills in: date, who, which steps, accepted or declined, where the logs are.)
+- 2026-12-24, the owner: **accepted**, in chat. The robot test above: **not run yet**.
+
+(Human fills in: date, which steps, the result, battery voltage, surface, where the logs are.)

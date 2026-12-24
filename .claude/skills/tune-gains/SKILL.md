@@ -71,16 +71,13 @@ pitch invalidates every velocity gain you found. Concretely:
 2. **Velocity loop.** Only once pitch is stable and repeatable.
 3. **Feedforward.** Last — it is a correction on top of a working cascade, not a substitute for one.
 
-Current hardware values, for reference (as of this writing — check the YAML, it is the truth):
+Read the current hardware values from
+[`rocko_controllers.yaml`](../../../rocko_env/rocko_env/bringup/config/rocko_controllers.yaml); they are not copied here.
 
-| Loop | p | i | d | i_clamp |
-| --- | --- | --- | --- | --- |
-| `pitch_pid_controller` | 10.0 | 0.0 | 0.1 | ±150 |
-| `velocity_pid_controller` | 2.0 | 5.0 | 0.2 | ±150 |
-
-Note `i = 5.0` on the outer loop with `i = 0.0` on the inner — worth raising in a proposal. Integral
-on the outer loop of a cascade winds up whenever the inner loop cannot deliver the commanded lean,
-and ±150 is a large clamp.
+Integral on the outer loop of a cascade winds up whenever the inner loop cannot deliver the commanded lean. The
+velocity loop's target lean and its integral share are clamped for that reason
+([proposal 0017](../../../docs/proposals/0017-clamp-the-target-lean.md)): if a recording shows the target sitting at the
+clamp, the clamp, not a gain, is deciding the response.
 
 ## Symptom → first suspicion
 
