@@ -97,7 +97,7 @@ Set these in the terminal before running a script. The defaults are the robot's.
 `rocko.service` starts `pi/launch.sh robot` when the Pi boots. The supervisor inside it starts tank mode, **disabled**, so
 the wheels cannot move until someone presses LB + RB on the controller or Enable on the dashboard
 ([Drive ROCKO with a USB controller](drive-with-usb-controller.md); design: [the robot supervisor](../architecture/robot-supervisor.md)).
-**This has not been installed or run on the Pi yet** (written 2026-11-23; the install is the owner's).
+It is installed, enabled at boot and running on the robot's Pi ([2026-12-24](../journal/2026-12-24-robot-ready-for-the-stand-test.md)).
 
 On the **Pi**, as your own user (not root; the script calls `sudo` itself), from `~/ROCKO-env`, with the robot on blocks or
 with space around it (it starts now as well):

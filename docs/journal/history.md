@@ -87,11 +87,11 @@ lost-link problems.
 ## November 25: the first balance test on the floor
 
 Balance mode was enabled on a flat floor for the first time. The same day the IMU was found to read 10.1 degrees with
-the robot standing level; the offset was corrected so level should read 0, which has not yet run on the robot. Whichever way the robot leaned, the wheels
+the robot standing level; the offset was corrected so level should read 0 (loaded on the robot December 24, not yet checked with it held level). Whichever way the robot leaned, the wheels
 spun the same way, until the tipover cutoff tripped. The likely cause, reasoned from the code and not recorded: the
 velocity loop's integral term keeps adding up the speed error and pushes the target lean far past anything
 balanceable (integrator wind-up). A model reproduces the symptom once the wheels have started turning. The fix,
-accepted and applied on December 24 but not yet run on the robot, clamps the target lean to ±5 degrees
+accepted, applied and [loaded on the robot](2026-12-24-robot-ready-for-the-stand-test.md) on December 24 but never yet enabled there, clamps the target lean to ±5 degrees
 ([proposal 0017](../proposals/0017-clamp-the-target-lean.md); journals:
 [the floor test](2026-11-25-level-pitch-offset-and-lean-clamp.md),
 [the test reproduced in the model](2026-11-25-offline-sim-work.md),

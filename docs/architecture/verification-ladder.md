@@ -667,7 +667,8 @@ because they show what each tier is for.
     because its robot is still then (rate 0.0); on the robot the supervisor enables balance only while the rate is
     small. The wiring check now allows no difference between the two files.
   - *C2 (IMU outage).* See the paragraph under the proves table: it is one component in the sim.
-- **The Pi build has not been run.** Nothing here compiles the motor plugin against real WiringPi (the
+- **No tier here covers the Pi build.** The last one passed, from clean, on 2026-12-24 at `1dd1919`
+  ([journal](../journal/2026-12-24-robot-ready-for-the-stand-test.md)). Nothing here compiles the motor plugin against real WiringPi (the
   compile-only check uses stubs) or checks that the `OFF` path produces a working `librocko_env.so`.
 - **Dependency versions are not pinned.** `rosdep` installs the current Jazzy release of
   `pid_controller` and `diff_drive_controller` (4.42.1 in the container on 2026-10-27, `pid_controller` 4.43.1 on 2026-12-24). ADR 0001 pins

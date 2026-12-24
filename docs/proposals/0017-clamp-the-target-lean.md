@@ -107,5 +107,7 @@ Wheels off the ground first, recorded ([record a run](../guides/record-a-run.md)
 ## Outcome
 
 - 2026-12-24, the owner: **accepted**, in chat. The robot test above: **not run yet**.
+- 2026-12-24, test step 1, partly: built from clean, and the robot loaded the clamp (5.0)
+  ([journal](../journal/2026-12-24-robot-ready-for-the-stand-test.md)). Balance-point pitch, steps 2 and 3: not run.
 
 (Human fills in: date, which steps, the result, battery voltage, surface, where the logs are.)

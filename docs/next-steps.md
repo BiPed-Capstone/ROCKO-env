@@ -23,13 +23,13 @@ changed when, and why, is in the [journal](journal/README.md) and in this file's
 > gains' signs were flipped (proposal 0006 option A, magnitudes untuned;
 > [journal](journal/2026-11-24-stand-sign-check.md)); loop timing is IMU-bound and well inside 10 ms, and the dashboard,
 > Foxglove and recording may run during tuning (measured with the cascade inactive: re-check on the first enabled run) ([journal](journal/2026-11-24-loop-timing-on-the-pi.md)); level reads
-> 0 after the 2026-11-25 offset change **once it is pulled on the Pi**.
+> 0 after the 2026-11-25 offset change (pulled on the Pi 2026-12-24; not yet checked with the robot held level).
 >
-> **Before the next enable** (owner): on the Pi, pull and build **from clean** (`rm -rf build install log`, then
-> `./build_ros.sh`); check level reads about 0; read the pitch at the balance point; then run
-> [proposal 0017](proposals/0017-clamp-the-target-lean.md)'s test, stand first, recorded. The clamp on the target lean
+> **Before the next enable** (owner): the Pi was pulled, built from clean and checked in balance mode, disabled, on
+> 2026-12-24 ([journal](journal/2026-12-24-robot-ready-for-the-stand-test.md)). Still to do: check level reads about 0;
+> read the pitch at the balance point; then run [proposal 0017](proposals/0017-clamp-the-target-lean.md)'s test, stand first, recorded. The clamp on the target lean
 > (±5 deg) was accepted and applied on 2026-12-24 ([journal](journal/2026-12-24-apply-lean-clamp.md)); the robot has
-> not run it. Restart `rocko.service` before every enable after the first: a disable does not clear the velocity loop's
+> loaded it but has never been enabled with it. Restart `rocko.service` before every enable after the first: a disable does not clear the velocity loop's
 > integral ([proposal 0019](proposals/0019-clear-the-integral-on-enable.md), waiting on the owner). Why the clamp is there: the 2026-11-25 floor test locked in the first direction the wheels turned. An offline model shows the
 > velocity loop's integral doing exactly that with the hardware gains and the clamp curing it, and the simulation's
 > scenarios still pass with the clamp ([journal](journal/2026-11-25-offline-sim-work.md)). Nothing was recorded on the
@@ -68,7 +68,6 @@ changed when, and why, is in the [journal](journal/README.md) and in this file's
 >
 > **2026-11-26, without the robot** ([journal](journal/2026-11-26-cleanup.md)): dead code removed, speed caps through the
 > supervisor (`pi/launch.sh robot tank_max_speed:=0.3 balance_max_speed:=0.02`), recordings now hold `/rocko/state`.
-> **On the Pi, after pulling: build from clean** (`rm -rf build install log`, then `./build_ros.sh`).
 >
 > Earlier handoffs (2026-11-03 to 2026-11-23) are in this file's git history and in the journals they link to.
 

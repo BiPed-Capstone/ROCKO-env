@@ -9,8 +9,9 @@ battery monitor), without a terminal on the Pi.
 [the verification ladder](../architecture/verification-ladder.md)), and the page was looked at once in
 a browser with made-up data. The supervisor the buttons ask was checked against the mock
 (`verify_supervisor.sh`; the buttons themselves were not clicked in a browser, as far as the
-[journal](../journal/2026-11-23-robot-supervisor.md) records), not on the Pi. **The dashboard has not been run on the Pi since the supervisor change
-(2026-11-23).** What it costs the Pi's CPU while the 100 Hz balance loop runs is not known; that is why
+[journal](../journal/2026-11-23-robot-supervisor.md) records), not on the Pi. On the Pi,
+the state and the switch to balance mode were used through its API on 2026-12-24, robot disabled
+([journal](../journal/2026-12-24-robot-ready-for-the-stand-test.md)); the page and its Enable and Disable buttons have no recorded check there. What it costs the Pi's CPU while the 100 Hz balance loop runs is not known; that is why
 `rocko.launch.py` run by hand leaves it **off by default**, whereas `rocko_robot.launch.py` (the boot launch) starts it.
 Read [What is not known](#what-is-not-known) before using it during a balance test.
 
