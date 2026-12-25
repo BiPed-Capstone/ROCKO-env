@@ -782,7 +782,7 @@ def report_lean_change(hw):
     print("\nLEAN CHANGED PART-WAY, ON THE FLOOR: enabled level (3 s), leaned back 10 deg (3 s), then forward 10 deg (4 s).\n"
           "Columns: wheel speed [m/s] at the end of each hold | target lean at the end [deg].")
     for offset_label, level in ((f"old offset, level read +{OLD_LEVEL_PITCH_DEG}", OLD_LEVEL_PITCH_DEG),
-                                ("new offset, level reads 0", 0.0)):
+                                ("2026-11-25 offset, level reads 0", 0.0)):
         for label, ic, uc in floor_test_cases():
             rows = held_run(hw, [(0.0, level), (3.0, level - 10.0), (6.0, level + 10.0)],
                             i_clamp=ic, u_clamp=uc, on_floor=True)

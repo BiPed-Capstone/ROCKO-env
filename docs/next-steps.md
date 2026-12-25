@@ -22,12 +22,13 @@ changed when, and why, is in the [journal](journal/README.md) and in this file's
 > goes **down** when the robot leans forward; the encoders read **positive** under a positive command, so the velocity
 > gains' signs were flipped (proposal 0006 option A, magnitudes untuned;
 > [journal](journal/2026-11-24-stand-sign-check.md)); loop timing is IMU-bound and well inside 10 ms, and the dashboard,
-> Foxglove and recording may run during tuning (measured with the cascade inactive: re-check on the first enabled run) ([journal](journal/2026-11-24-loop-timing-on-the-pi.md)); level reads
-> 0 after the 2026-11-25 offset change (pulled on the Pi 2026-12-24; not yet checked with the robot held level).
+> Foxglove and recording may run during tuning (measured with the cascade inactive: re-check on the first enabled run) ([journal](journal/2026-11-24-loop-timing-on-the-pi.md)); pitch 0
+> is the **balance point** since 2026-12-24, not level ([journal](journal/2026-12-24-balance-point-offset-and-stand-test.md)). **Read level and balance-point pitch again
+> after the next Pi restart, and whenever balancing acts strangely:** level had moved 3.4 deg in a month, unexplained.
 >
 > **Before the next enable** (owner): the Pi was pulled, built from clean and checked in balance mode, disabled, on
-> 2026-12-24 ([journal](journal/2026-12-24-robot-ready-for-the-stand-test.md)). Still to do: check level reads about 0;
-> read the pitch at the balance point; then run [proposal 0017](proposals/0017-clamp-the-target-lean.md)'s test, stand first, recorded. The clamp on the target lean
+> 2026-12-24 ([journal](journal/2026-12-24-robot-ready-for-the-stand-test.md)). Still to do: after the 2026-12-24 offset change,
+> check level reads about +4.7 and the balance point about 0; then run [proposal 0017](proposals/0017-clamp-the-target-lean.md)'s test, stand first, recorded. The clamp on the target lean
 > (±5 deg) was accepted and applied on 2026-12-24 ([journal](journal/2026-12-24-apply-lean-clamp.md)); the robot has
 > loaded it but has never been enabled with it. Restart `rocko.service` before every enable after the first: a disable does not clear the velocity loop's
 > integral ([proposal 0019](proposals/0019-clear-the-integral-on-enable.md), waiting on the owner). Why the clamp is there: the 2026-11-25 floor test locked in the first direction the wheels turned. An offline model shows the

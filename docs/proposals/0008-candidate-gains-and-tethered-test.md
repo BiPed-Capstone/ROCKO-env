@@ -58,8 +58,8 @@ so a human needs a concrete, bounded set to try, with the test to try it. This i
    was built and loaded on the Pi, balance left disabled ([journal](../journal/2026-11-24-pitch-d-term-from-the-gyro.md)); its stand test is still to do.
 5. **Open:** [proposal 0004](0004-safety-thresholds.md)'s thresholds confirmed by a human: the tipover cutoff (35 deg
    of reported pitch), its 10 deg re-arm band, the teleop watchdog (0.2 s).
-6. **Open:** [proposal 0017](0017-clamp-the-target-lean.md) (accepted 2026-12-24) built on the Pi and its stand test done, the 2026-11-25 pitch offset pulled and built on the
-   Pi (level reads about 0), and the pitch read at the robot's balance point (0017's test, step 1).
+6. **Open:** [proposal 0017](0017-clamp-the-target-lean.md) (accepted 2026-12-24) built on the Pi and its stand test done, and the pitch at the
+   balance point rechecked (reads about 0 since the 2026-12-24 offset, [journal](../journal/2026-12-24-balance-point-offset-and-stand-test.md)).
 7. The Pi has the build in which those exist (`git log` shows the commit) and the battery is charged.
    Record its voltage; do not invent a pass threshold.
 
@@ -80,8 +80,8 @@ All of it is Tier 3 or the offline linear model: estimated plant parameters, the
   margin is probably **too large**.
 - There is **no gyro noise** in the sim, and `d = 1.0` is ten times the file's value: on the robot
   it multiplies noise into the wheel command.
-- **Velocity `i = 0`:** a velocity error is never integrated away, so an error in the upright reference (level reads 0
-  since 2026-11-25, but the balance point is not measured) leaves a steady drift speed. The 1 deg example in the gap
+- **Velocity `i = 0`:** a velocity error is never integrated away, so an error in the upright reference (the
+  balance point reads 0 since 2026-12-24, from one reading) leaves a steady drift speed. The 1 deg example in the gap
   page (section 3.12) is order-of-magnitude reasoning.
 - No backlash, PWM aliasing, battery sag, motor dead band beyond the code's (the robot's is 21 to 28 % duty, [0013](0013-tank-mode-motor-breakaway.md)),
   slip, quantisation or CPU jitter; not swept: wheel radius, friction, encoder sign, initial pitch; the `tune-gains`

@@ -16,7 +16,7 @@ The integral term is the velocity loop's memory of past speed error. `pid_contro
 default `true`, and neither file sets it. With `true`, the reset that runs when the controller is activated keeps the
 integral. So disabling balance mode and enabling it again starts with the last run's wind-up: up to 5 deg of target
 lean with [proposal 0017](0017-clamp-the-target-lean.md)'s clamp (it was up to 150 deg). At pitch `p = 10` that is
-about 50 rad/s of wheel command from a robot held level. An enable should start from zero.
+about 50 rad/s of wheel command from a robot held at pitch 0. An enable should start from zero.
 
 It may also have played a part in the 2026-11-25 floor test, if balance was enabled more than once without a restart;
 nothing was recorded, so this cannot be checked.
@@ -39,7 +39,7 @@ Small: the integral then has to rebuild a steady lean after each enable. Until t
 
 Stand, wheels off the ground, recorded, after 0017's stand test. Pull, build and restart the service as in
 [0017's test](0017-clamp-the-target-lean.md#the-test-for-a-human), step 1, then select balance mode (LT+RT+RB). Enable, let the wheels run a few seconds, disable, hold
-the robot level and still, enable again. Success: the target pitch (on the dashboard; the
+the robot still at pitch 0 (the balance point), enable again. Success: the target pitch (on the dashboard; the
 reference in `/pitch_pid_controller/controller_state`) starts near 0 on the second enable. Abort (LB+RB or
 cut power) if a wheel runs away.
 

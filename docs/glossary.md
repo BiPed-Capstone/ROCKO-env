@@ -43,7 +43,7 @@ belong to this project.
 - **PID.** Proportional, integral, derivative: a feedback controller that acts on the error now (P), the error
   added up over time (I) and how fast the error is changing (D). Its numbers are the *gains*.
 - **Pitch.** How far the robot leans forward or back, in degrees, from the IMU. `pitch_offset_deg` in the
-  ros2_control xacro shifts the reading so that level reads about 0. Which way is positive matters to every loop;
+  ros2_control xacro shifts the reading so that the balance point (centre of mass over the axle) reads about 0. Which way is positive matters to every loop;
   it was measured on the robot: [stand sign check](journal/2026-11-24-stand-sign-check.md) and
   [the gyro check](journal/2026-11-23-gyro-check.md).
 - **pluginlib.** The ROS library that finds a C++ plugin by its name when a launch starts. If the name is spelled

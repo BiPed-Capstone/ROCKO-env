@@ -19,7 +19,7 @@ the place named).
 | Value | Where | Proposed | Meaning |
 | --- | --- | --- | --- |
 | `command_timeout_s` | `DiffDriveController.py` (`DEFAULT_COMMAND_TIMEOUT_S`) | 0.2 s | no new gamepad command for this long => zero the velocity reference (C-3). Was set against the laptop heartbeat (`HEARTBEAT_PERIOD_S`, 0.05 s), now gone: see the 2026-11-26 note |
-| `tipover_pitch_deg` | `add_feedforward_controller_parameters.yaml` | 35 deg | \|pitch\| past this zeroes the wheel command and latches (H-4); from finding H-4, not measured; includes the unexplained +7.6 deg offset |
+| `tipover_pitch_deg` | `add_feedforward_controller_parameters.yaml` | 35 deg | \|pitch\| past this zeroes the wheel command and latches (H-4); from finding H-4, not measured; includes `pitch_offset_deg` |
 | `rearm_max_pitch_deg` | same | 10 deg | a re-arm is accepted only inside this (hysteresis) |
 | `kMaxConsecutiveImuFailures` / `kMaxWindowImuFailures` (the latter is `ImuFaultTracker::kMaxWindowFailures`) of `kWindowReads` | `BNO055.hpp` (the two limits); `ImuFaultTracker.hpp` (`kWindowReads`, `kMaxWindowFailures`) | 5 in a row / 10 of 20 reads | IMU read ERROR (C-2); 5 cycles is nominally 50 ms at 100 Hz |
 | `kMaxAbsPitchRollDeg` / `kMaxAbsYawDeg` / `kMaxAbsPitchRateDegS` | `ImuSnapshotCheck.hpp` | 180 / 360 / 2000 | readings beyond these count as failed reads |

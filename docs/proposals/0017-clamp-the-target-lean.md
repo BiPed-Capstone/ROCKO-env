@@ -87,18 +87,20 @@ Wheels off the ground first, recorded ([record a run](../guides/record-a-run.md)
    renamed on 2026-11-26), then
    `sudo systemctl restart rocko.service` ([run on the Pi](../guides/run-on-the-pi.md)).
    **Before the first enable**, hold the robot at the point where it balances by itself (centre of mass over the
-   axle) and read the pitch on the dashboard: since the 2026-11-25 offset, level reads 0, but the balance point may
-   not. If it reads near 10 deg either way, stop: the enable band and this clamp both assume a balance point near 0.
+   axle) and read the pitch on the dashboard: since the 2026-12-24 offset it should read about 0
+   (level reads about +4.7). If it reads near 10 deg either way, stop: the enable band and this clamp both assume a balance point near 0.
    The service comes up in tank mode, disabled: select balance mode with LT+RT+RB after every restart.
    **Check that the robot loaded the clamp:** in balance mode, still disabled, in `pi/rocko_shell.sh`,
    `ros2 param get /velocity_pid_controller gains.pitch_pid_controller/left_wheel_joint.u_clamp_max` must print 5.0.
    **Before every enable after the first**, run `sudo systemctl restart rocko.service`: disabling does not clear the
    velocity loop's integral ([proposal 0019](0019-clear-the-integral-on-enable.md)), so the last run's wind-up, up to
    5 deg of target lean, would start the next one.
-2. **Stand, wheels off the ground:** balance mode, hold the robot level and still, enable (LB+RB). The wheels will turn
+2. **Stand, wheels off the ground:** balance mode, start `pi/rocko_run.sh python3 tools/stand_test_watch.py`
+   in a second shell (it disables the robot if a wheel misbehaves), hold the robot still where pitch reads about 0 (the
+   balance point; level reads about +4.7), enable (LB+RB). The wheels will turn
    (there is no floor to balance on); success is that they settle to a bounded speed instead of running up to full,
-   and that leaning the robot past 5 deg either way reverses them. (The model's guess, not a pass threshold: held
-   level the wheels may barely turn; at 0.5 to 2 deg of lean about 2.5 to 3.1 m/s, against about 5.2 m/s at full
+   and that leaning the robot past a pitch of 5 deg either way reverses them. (The model's guess, not a pass threshold: held
+   at pitch 0 the wheels may barely turn; at 0.5 to 2 deg of lean about 2.5 to 3.1 m/s, against about 5.2 m/s at full
    duty.) Disable after about 10 s.
 3. **Floor, tethered** (restart the service and select balance mode first, as in step 1): the same as the owner's 2026-11-25 test. Success: the wheels follow the lean (lean forward,
    wheels drive forward) instead of always one way.

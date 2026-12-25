@@ -116,3 +116,4 @@ Exact commands a stranger runs to get the same result.
 | 2026-11-27 | [The status screen shows storage and records a minute; the dashboard lists and downloads each recorded file](2026-11-27-screen-recording-storage.md) |
 | 2026-12-24 | [Clamp the velocity loop's target lean to ±5 degrees (proposal 0017, accepted)](2026-12-24-apply-lean-clamp.md) |
 | 2026-12-24 | [Bring the robot up to date and ready for proposal 0017's stand test](2026-12-24-robot-ready-for-the-stand-test.md) |
+| 2026-12-24 | [The balance point read -8.1 deg: move pitch 0 there, then run the stand test](2026-12-24-balance-point-offset-and-stand-test.md) |

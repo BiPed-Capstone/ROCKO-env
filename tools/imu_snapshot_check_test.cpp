@@ -25,7 +25,7 @@ namespace uart = rocko_env::bno055_uart;
 
 namespace
 {
-// A mounting like the robot's (gyro X, sign -1); the offset 7.6 deg is the old xacro value (now -2.5), kept here
+// A mounting like the robot's (gyro X, sign -1); the offset 7.6 deg is the old xacro value (since changed), kept here
 // because the range cases below are written around it.
 const ImuMounting kRobot{7.6, 0, -1};
 
