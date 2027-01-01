@@ -33,6 +33,14 @@
   <xacro:arg name="imu_delay_ms" default="20" />
   <xacro:arg name="imu_pitch_bias_deg" default="0.0" />
   <xacro:arg name="fallen_pitch_deg" default="60.0" />
+  <!-- Only physics:=mujoco uses these four. -->
+  <xacro:arg name="wheel_separation_m" default="0.388" />
+  <xacro:arg name="wheel_width_m" default="0.032" />
+  <xacro:arg name="body_width_m" default="0.32" />
+  <xacro:arg name="floor_friction" default="1.0" />
+  <!-- Which physics: planar or mujoco (docs/architecture/mujoco-plant.md); world is a mujoco scene. -->
+  <xacro:arg name="physics" default="planar" />
+  <xacro:arg name="world" default="flat" />
   <!-- Conventions and switches: assumptions, not physics (sim-plant.md §2.4). -->
   <xacro:arg name="pitch_sign" default="-1" />
   <xacro:arg name="encoder_sign" default="1" />

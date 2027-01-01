@@ -128,6 +128,9 @@
 #        an override cannot change a scenario's own settings (encoder_sign, initial_pitch_deg, ...).
 #   SCENARIO_METRICS_DIR=<dir>  each scenario's metrics.json is copied there as <name>.json.
 #
+# SIM_PHYSICS=mujoco runs any of the checks and scenarios above on the 3D physics instead of the planar
+# model (docs/architecture/mujoco-plant.md). Same thresholds. Default: planar.
+#
 # No `set -e`: grep and timeout are EXPECTED to "fail" while we wait for things to come up.
 set -uo pipefail
 
@@ -143,6 +146,12 @@ for c in $selected; do
   [[ " $known " == *" $c "* ]] || { echo "ERROR: unknown $mode name '$c' (known: $known)" >&2; exit 2; }
 done
 wants() { [[ " $selected " == *" $1 "* ]]; }
+
+SIM_PHYSICS="${SIM_PHYSICS:-planar}"
+case "$SIM_PHYSICS" in
+  planar|mujoco) ;;
+  *) echo "ERROR: SIM_PHYSICS='$SIM_PHYSICS' is not planar or mujoco" >&2; exit 2 ;;
+esac
 
 # SIM_PLANT_OVERRIDES (see the header): checked before anything starts.
 SWEEPABLE="body_mass_kg com_height_m motor_stall_torque_Nm imu_delay_ms"
@@ -489,7 +498,7 @@ new_run() { label="$1"; dir="$out/$label"; mkdir -p "$dir"; }
 # launch <launch args...>: announce the run and start rocko_sim.launch.py.
 # SIM_PLANT_OVERRIDES (scenarios mode only, checked above) come after the run's own arguments.
 launch() {
-  local args=("$@" ${overrides[@]+"${overrides[@]}"})
+  local args=("$@" physics:="$SIM_PHYSICS" ${overrides[@]+"${overrides[@]}"})
   echo "=== $label: rocko_sim.launch.py ${args[*]}"
   start_group "$dir/launch.log" ros2 launch rocko_env rocko_sim.launch.py "${args[@]}"
 }

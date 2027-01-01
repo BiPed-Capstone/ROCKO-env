@@ -254,8 +254,8 @@ def header_defaults(root):
     text = read(root, HEADER)
     body = text[text.index("struct SimPlantParams"):]
     body = body[:body.index("\n};")]
-    return {name: (kind, value.strip())
-            for kind, name, value in re.findall(r"^\s*(double|int|bool)\s+(\w+)\s*=\s*([^;]+);",
+    return {name: (kind, value.strip().strip('"'))
+            for kind, name, value in re.findall(r"^\s*(double|int|bool|std::string)\s+(\w+)\s*=\s*([^;]+);",
                                                 body, flags=re.MULTILINE)}
 
 
@@ -274,7 +274,7 @@ def as_number(text):
 
 def same(kind, a, b):
     """Do two default texts mean the same value for a setting of this C++ type?"""
-    if kind == "bool":
+    if kind in ("bool", "std::string"):
         return a.strip() == b.strip()
     return math.isclose(as_number(a), as_number(b), rel_tol=1e-12, abs_tol=0.0)
 

@@ -117,3 +117,4 @@ Exact commands a stranger runs to get the same result.
 | 2026-12-24 | [Clamp the velocity loop's target lean to ±5 degrees (proposal 0017, accepted)](2026-12-24-apply-lean-clamp.md) |
 | 2026-12-24 | [Bring the robot up to date and ready for proposal 0017's stand test](2026-12-24-robot-ready-for-the-stand-test.md) |
 | 2026-12-24 | [The balance point read -8.1 deg: move pitch 0 there, then run the stand test](2026-12-24-balance-point-offset-and-stand-test.md) |
+| 2027-01-01 | [Give the simulated robot 3D physics (MuJoCo), shaped from the CAD](2027-01-01-mujoco-3d-sim.md) |

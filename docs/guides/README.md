@@ -8,6 +8,7 @@ Procedures: do this, get that. For *why* something is built the way it is, see
 | [`getting-started.md`](getting-started.md) | **Start here.** Your first hour on a laptop: clone, the dev container, every check, the simulated robot, what to read, how to pick a task, working with Claude Code |
 | [`reproducing-results.md`](reproducing-results.md) | Recording a result so someone else gets the same number |
 | [`verify-in-container.md`](verify-in-container.md) | Building and checking a change on your laptop with no robot: build, static checks, the mock, and the simulated robot (`verify_sim.sh`) |
+| [`drive-the-3d-sim.md`](drive-the-3d-sim.md) | Watching the simulated robot in a 3D window on a laptop and driving it from the keyboard |
 | [`drive-with-usb-controller.md`](drive-with-usb-controller.md) | Driving with a game controller (8BitDo) plugged into the Pi: enable with LB+RB, split arcade, switching tank/balance, starting at boot, what stops the robot. The only way to drive since 2026-11-22 |
 | [`run-on-the-pi.md`](run-on-the-pi.md) | Running anything on the Pi: why every `ros2` command there runs as root, and the scripts in `pi/` that do it (`launch.sh`, `rocko_shell.sh`, `rocko_run.sh`); the boot service (`rocko.service`); the workspace is `~/ROCKO-env` |
 | [`bench-test-tank-mode.md`](bench-test-tank-mode.md) | First run of tank mode with the wheels off the ground: do both wheels turn, at what command do they start, and why small commands only make the motors hum |

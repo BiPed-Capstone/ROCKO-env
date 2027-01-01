@@ -10,6 +10,7 @@ set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 # find dependencies
 set(THIS_PACKAGE_INCLUDE_DEPENDS
+  ament_index_cpp
   hardware_interface
   controller_interface
   pluginlib
@@ -105,6 +106,18 @@ else()
   target_link_libraries(rocko_env PUBLIC ${WIRINGPI_LIBRARIES})
 endif()
 
+# MuJoCo gives the simulated robot its 3D physics (physics:=mujoco, docs/architecture/mujoco-plant.md).
+# Optional: the robot's Pi does not need it, and without it everything but physics:=mujoco still works.
+#   sudo apt install ros-jazzy-mujoco-vendor
+find_package(mujoco_vendor QUIET)
+if(mujoco_vendor_FOUND)
+  target_sources(rocko_env PRIVATE rocko_env/hardware/sim/MujocoPlantModel.cpp)
+  target_compile_definitions(rocko_env PRIVATE ROCKO_HAS_MUJOCO)
+  target_link_libraries(rocko_env PRIVATE mujoco::mujoco)
+else()
+  message(STATUS "MuJoCo not found: the simulated robot is built without physics:=mujoco")
+endif()
+
 target_link_libraries(rocko_env PUBLIC add_feedforward_controller_parameters)
 
 # Export plugins
@@ -127,6 +140,8 @@ install(
             rocko_env/description/urdf
   DESTINATION share/rocko_env
 )
+# The MuJoCo scenes (world:=<file name without .xml>)
+install(DIRECTORY rocko_env/hardware/sim/mujoco DESTINATION share/rocko_env)
 install(
   DIRECTORY rocko_env/bringup/launch 
             rocko_env/bringup/config

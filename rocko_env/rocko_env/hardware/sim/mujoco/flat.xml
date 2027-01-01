@@ -1,0 +1,7 @@
+<mujoco model="rocko_flat">
+  <!-- A level floor. The planar model's world, in 3D. -->
+  <include file="rocko_robot.xml"/>
+  <worldbody>
+    <geom name="floor" type="plane" size="20 20 0.1" material="floor"/>
+  </worldbody>
+</mujoco>

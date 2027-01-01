@@ -3,6 +3,8 @@
 #   ros2 launch rocko_env rocko_sim.launch.py                         # stand still, DiffDriveController.py on
 #   ros2 launch rocko_env rocko_sim.launch.py initial_pitch_deg:=2.0  # start leaning 2 deg
 #   ros2 launch rocko_env rocko_sim.launch.py teleop:=false           # a script publishes references
+#   ros2 launch rocko_env rocko_sim.launch.py physics:=mujoco         # 3D: turning, slip, obstacles
+#     (watch and drive it with sim/mujoco_viewer.py; docs/guides/drive-the-3d-sim.md)
 #
 # Modelled on rocko.launch.py, which drives the real robot and is not changed. What differs:
 #   - the robot description has use_sim_plant:=true, so ros2_control loads the SimPlant plugin
@@ -40,6 +42,8 @@ from rocko_env.webserver.launch_foxglove import foxglove_arguments, foxglove_bri
 # sim/parameter_sweep.py) are listed, with today's values as defaults; change the others in the xacro.
 SIM_ARGUMENTS = {
     # name: (default, description)
+    "physics": ("planar", "planar: forward/back and pitch only. mujoco: 3D."),
+    "world": ("flat", "physics:=mujoco only: the scene, a file name in hardware/sim/mujoco/ without .xml."),
     "initial_pitch_deg": ("0.0", "Starting lean [deg], as the controllers will read it."),
     "disable_torque": ("false", "true: the motors produce no torque (the robot must fall)."),
     "imu_fault_start_s": ("0.0", "Start of an injected IMU outage [s after release]."),
@@ -52,6 +56,8 @@ SIM_ARGUMENTS = {
     "body_mass_kg": ("2.0", "Body mass without the wheels [kg] (an estimate)."),
     "com_height_m": ("0.20", "Axle to body centre of mass [m] (an estimate)."),
     "motor_stall_torque_Nm": ("0.774725", "Each motor's stall torque at 12 V [N m] (an estimate; scales the motor gain)."),
+    "wheel_separation_m": ("0.388", "physics:=mujoco only: between the wheels' centres [m] (from the CAD)."),
+    "floor_friction": ("1.0", "physics:=mujoco only: tyre-to-floor friction (an estimate)."),
     "model_encoder_node": ("true", "true: copy the motor plugin's encoder velocity (WheelEncoder.hpp: speed over each cycle's real length, low-pass filtered, 0.05); false: the true speed."),
 }
 
