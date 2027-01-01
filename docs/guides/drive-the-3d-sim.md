@@ -31,15 +31,15 @@ ros2 launch rocko_env rocko_sim.launch.py physics:=mujoco      # terminal 1
 ~/mujoco-venv/bin/python sim/mujoco_viewer.py                  # terminal 2
 ```
 
-Success: a window shows the robot standing still. Click it, press the up arrow once, and it rolls forward.
+Success: a window shows the robot standing still. Click it, hold the up arrow, and it rolls forward; let go, and it stops.
 
-| Key | Does |
+| Hold | Does |
 | --- | --- |
-| up / down | 0.1 m/s faster / slower, up to 0.5 |
+| up / down | forward / back, faster the longer you hold, up to 0.5 m/s |
 | left / right | turn. Nothing corrects the turn, so the robot turns about a third less than asked ([H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)) |
-| space | command zero |
 
-Press space before closing the window: closing it while driving is a sudden stop. Restart the viewer whenever you restart
+Letting go, or clicking another window, sets the command to zero; the robot then slows at 0.35 m/s². The lower left corner shows
+what is being asked for. Restart the viewer whenever you restart
 the launch; it reads the scene once.
 
 ## On Windows

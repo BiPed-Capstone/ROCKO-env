@@ -7,12 +7,14 @@
 On Windows with the simulation in WSL, run this same file with Windows' Python: it draws much more smoothly
 there (docs/guides/drive-the-3d-sim.md).
 
-Click the window, then:  up/down arrow = faster/slower   left/right arrow = turn   space = stop
+Click the window, then hold:  up/down arrow = forward/back   left/right arrow = turn
+The longer you hold, the faster it gets, up to the gamepad's limits. Let go and the command is zero at once;
+the robot then slows down at DiffDriveController's own rate.
+
 The drive command goes where the gamepad's would (diffbot_base_controller/cmd_vel), so the ramp, the
 watchdog and the whole cascade are in the loop. This window only draws: the physics runs in the
-ros2_control plugin, and a slow viewer cannot disturb it. But it is also what
-drives: closing it on the move is a sudden stop (the 0.2 s watchdog), so press space first. (So MuJoCo's own
-mouse-drag "perturb" does nothing here, and neither does its pause.)
+ros2_control plugin, and a slow viewer cannot disturb it. (So MuJoCo's own mouse-drag "perturb" does nothing
+here, and neither does its pause.) Closing the window with a key held is a sudden stop (the 0.2 s watchdog).
 
   --gif out.gif --seconds 10     no window: record a short film instead (works without a display)
 
@@ -26,17 +28,21 @@ import time
 
 from viewer_link import PipeLink, RosLink
 
-SPEED_STEP_M_S = 0.1    # [m/s] per key press; the robot's default cap is 0.5 m/s (BalanceTeleop.py)
-MAX_SPEED_M_S = 0.5
-TURN_STEP = 0.05        # angular.z per key press. DiffDriveController.py uses it as the wheels'
-MAX_TURN = 0.5          #   speed difference from the middle [m/s], + = left
+# How a held arrow key builds up, per second, and its limit. The limits are the gamepad's (BalanceTeleop.py).
+SPEED_PER_S, MAX_SPEED_M_S = 0.35, 0.5   # [m/s]; DiffDriveController's own ramp is 0.35 m/s^2 too
+TURN_PER_S, MAX_TURN = 0.35, 0.35        # angular.z. DiffDriveController.py uses it as the wheels'
+                                         #   speed difference from the middle [m/s], + = left
 COMMAND_RATE_HZ = 20    # well inside the 0.2 s teleop watchdog
 GIF_RATE_HZ = 20
-KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP, KEY_SPACE = 262, 263, 264, 265, 32  # GLFW key codes
 
 
-def clamp(value, limit):
-    return max(-limit, min(limit, value))
+def held(value, direction, per_s, limit, dt):
+    """The next command for one pair of keys. direction: +1 or -1 while a key is held, 0 when none is."""
+    if direction == 0:
+        return 0.0
+    if value * direction < 0:
+        value = 0.0  # straight from one key to the other: start again from zero
+    return max(-limit, min(limit, value + direction * per_s * dt))
 
 
 def main():
@@ -78,20 +84,24 @@ def main():
         record_gif(mujoco, model, data, link, place_robot, args.gif, args.seconds)
         return
 
-    drive = {"speed": 0.0, "turn": 0.0}
+    import glfw  # the window library MuJoCo's viewer uses; installed with it
 
-    def on_key(key):
-        if key in (KEY_UP, KEY_DOWN):
-            step = SPEED_STEP_M_S if key == KEY_UP else -SPEED_STEP_M_S
-            drive["speed"] = clamp(drive["speed"] + step, MAX_SPEED_M_S)
-        elif key in (KEY_LEFT, KEY_RIGHT):
-            drive["turn"] = clamp(drive["turn"] + (TURN_STEP if key == KEY_LEFT else -TURN_STEP), MAX_TURN)
-        elif key == KEY_SPACE:
-            drive.update(speed=0.0, turn=0.0)
-        else:
-            return
-        print(f"speed {drive['speed']:+.2f} m/s, turn {drive['turn']:+.2f}", flush=True)
+    # The viewer reports key presses but not releases. Its callback runs in the window's own thread, so the
+    # first press tells us which window it is, and GLFW then says which keys are down. GLFW also releases
+    # every key when the window loses focus, so switching windows stops the robot.
+    window = []
 
+    def on_key(_key):
+        if not window:
+            window.append(glfw.get_current_context())
+
+    def direction(plus_key, minus_key):
+        if not window:
+            return 0
+        return ((glfw.get_key(window[0], plus_key) == glfw.PRESS)
+                - (glfw.get_key(window[0], minus_key) == glfw.PRESS))
+
+    speed = turn = 0.0
     print(__doc__.split("\n\n")[3])
     with mujoco.viewer.launch_passive(model, data, key_callback=on_key) as viewer:
         viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING  # follow the robot; the mouse still orbits
@@ -104,8 +114,13 @@ def main():
                     place_robot()
                 viewer.sync()
             if time.monotonic() >= next_command:
-                link.send(**drive)
-                next_command = time.monotonic() + 1.0 / COMMAND_RATE_HZ
+                dt = 1.0 / COMMAND_RATE_HZ
+                speed = held(speed, direction(glfw.KEY_UP, glfw.KEY_DOWN), SPEED_PER_S, MAX_SPEED_M_S, dt)
+                turn = held(turn, direction(glfw.KEY_LEFT, glfw.KEY_RIGHT), TURN_PER_S, MAX_TURN, dt)
+                link.send(speed, turn)
+                viewer.set_texts((None, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, "asked speed\nasked turn",
+                                  f"{speed:+.2f} m/s\n{turn:+.2f}"))
+                next_command = time.monotonic() + dt
 
 
 def record_gif(mujoco, model, data, link, place_robot, path, seconds):

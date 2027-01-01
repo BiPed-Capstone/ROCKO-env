@@ -8,7 +8,7 @@
   simulation: ROS topics, or on Windows a helper started inside WSL that passes poses out and drive commands in.
 - The plugin publishes a pose every control cycle (100 a second, was 50), so a fast window has something new to draw.
 - Inside WSL the viewer draws with the graphics card. That freed about five processor cores and did not raise the frame rate.
-- One press of up or down is now 0.1 m/s (was 0.05).
+- The arrow keys work while held: the command builds up, and is zero when the key is let go. Space is no longer needed.
 
 How to run it: [drive-the-3d-sim.md](../guides/drive-the-3d-sim.md#on-windows).
 
