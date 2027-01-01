@@ -71,8 +71,11 @@ journal and the tuned sim gains rest on them: weighing the robot
 
 `SIM_PHYSICS=mujoco ./verify_sim.sh` and `... scenarios` run Tier 3 on it, with the same thresholds.
 
-**First thing it showed:** the cascade cannot turn
-([H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)).
+On 3D physics `scenarios` has one more, `T`: turn on the spot and stop.
+
+**First thing it showed:** the cascade could not turn
+([H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)). Fixed in the
+model the same day, awaiting robot.
 
 ## What it leaves out
 

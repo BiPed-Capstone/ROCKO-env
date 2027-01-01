@@ -36,7 +36,7 @@ Success: a window shows the robot standing still. Click it, press the up arrow t
 | Key | Does |
 | --- | --- |
 | up / down | 0.05 m/s faster / slower |
-| left / right | turn. **Today the robot then keeps spinning** ([H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)): press space, close the window, restart both terminals |
+| left / right | turn. Nothing corrects the turn, so the robot turns about a third less than asked ([H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)) |
 | space | command zero |
 
 Press space before closing the window: closing it while driving is a sudden stop. Restart the viewer whenever you restart

@@ -120,6 +120,21 @@ endif()
 
 target_link_libraries(rocko_env PUBLIC add_feedforward_controller_parameters)
 
+# The velocity loop (finding H-14) has a library of its own, because it links the stock pid_controller, which
+# is a plugin library itself. Inside librocko_env.so, loading our hardware would pull that in too, and the
+# pitch loop (the stock plugin) then fails to load unless a rocko_env controller was loaded before it.
+find_package(pid_controller REQUIRED)
+add_library(rocko_env_velocity_loop SHARED
+  rocko_env/controllers/average_speed_pid/AverageSpeedPidController.cpp
+)
+target_compile_features(rocko_env_velocity_loop PUBLIC cxx_std_17)
+target_include_directories(rocko_env_velocity_loop PUBLIC
+$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/rocko_env/controllers/average_speed_pid/include>
+$<INSTALL_INTERFACE:include/rocko_env>
+)
+ament_target_dependencies(rocko_env_velocity_loop PUBLIC
+  controller_interface hardware_interface pid_controller pluginlib rclcpp rclcpp_lifecycle)
+
 # Export plugins
 pluginlib_export_plugin_description_file(hardware_interface rocko_env_hardware.xml)
 pluginlib_export_plugin_description_file(controller_interface rocko_env_controllers.xml)
@@ -131,6 +146,7 @@ install(
             rocko_env/hardware/sensors/bno055/include/ 
             rocko_env/hardware/sim/include/
             rocko_env/controllers/add_feedforward/include/
+            rocko_env/controllers/average_speed_pid/include/
   DESTINATION include
 )
 install(
@@ -147,7 +163,7 @@ install(
             rocko_env/bringup/config
   DESTINATION share/rocko_env
 )
-install(TARGETS rocko_env add_feedforward_controller_parameters
+install(TARGETS rocko_env rocko_env_velocity_loop add_feedforward_controller_parameters
   EXPORT export_rocko_env
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
@@ -178,6 +194,6 @@ install(FILES rocko_env/extras/extras.yaml DESTINATION share/${PROJECT_NAME}/ext
 
 ## EXPORTS
 ament_export_targets(export_rocko_env HAS_LIBRARY_TARGET)
-ament_export_dependencies(${THIS_PACKAGE_INCLUDE_DEPENDS})
+ament_export_dependencies(${THIS_PACKAGE_INCLUDE_DEPENDS} pid_controller)
 ament_package()
 

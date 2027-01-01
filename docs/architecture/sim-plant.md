@@ -107,7 +107,8 @@ meaning, or it tests a different robot.
 
 ### 2.2 What each PID consumes and produces
 
-Both loops are `pid_controller/PidController` from `ros2_controllers` (version: the
+Since 2027-01-01 the velocity loop is `AverageSpeedPidController`: the stock controller below, fed the average wheel speed
+([H-14](../claude-analysis/balance-loop-findings.md)). Both loops are `pid_controller/PidController` from `ros2_controllers` (version: the
 [ladder](verification-ladder.md)). Per that package's implementation (upstream, not re-read for this
 page), each cycle it computes `error = reference − state` and
 `output = p·error + (integral term) + d·(error − previous error)/dt`. The derivative is of the

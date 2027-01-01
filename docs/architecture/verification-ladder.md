@@ -316,8 +316,9 @@ check that the specification matches the robot.
 
 Since 2027-01-01 `SIM_PHYSICS=mujoco ./verify_sim.sh` (and `... scenarios`) runs the same Tier 3 checks, with the same
 thresholds, on MuJoCo's 3D physics instead of the planar model. Needs `ros-jazzy-mujoco-vendor`. It proves no more about
-the robot than the planar run does, and **no check turns the robot yet**: turning is known to run away
-([H-14](../claude-analysis/balance-loop-findings.md)).
+the robot than the planar run does. Only here, `scenarios` also has **T**: turn on the spot for 3 s, then stop
+([H-14](../claude-analysis/balance-loop-findings.md)). It was made red by putting the stock `pid_controller` back
+(H-14 has the numbers). Its limits are at the top of `verify_sim.sh`.
 
 `tools/run_mujoco_plant_test.sh` compares the 3D model with the planar one and checks turning, slip and landing. Exit 0
 passes, 1 fails, 2 means no MuJoCo here. It was made red five ways (wheels swapped, belt ratio left out, friction ignored,

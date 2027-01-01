@@ -17,6 +17,8 @@
   <depend>backward_ros</depend>
   <depend>hardware_interface</depend>
   <depend>controller_interface</depend>
+  <!-- AverageSpeedPidController extends it; the pitch loop runs it as it is -->
+  <depend>pid_controller</depend>
   <depend>pluginlib</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_lifecycle</depend>
@@ -29,7 +31,6 @@
   <exec_depend>diff_drive_controller</exec_depend>
   <exec_depend>forward_command_controller</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>
-  <exec_depend>pid_controller</exec_depend>
   <exec_depend>joint_state_publisher_gui</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>ros2controlcli</exec_depend>

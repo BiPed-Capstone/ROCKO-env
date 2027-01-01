@@ -50,6 +50,11 @@ and writes samples.csv as well as metrics.json:
                    peak of the exported mean velocity. (Until 2026-11-23 it was recomputed with
                    each cycle's real length, because the encoder replica divided by an assumed
                    10 ms; the replica now divides by the real time, so there is nothing to undo.)
+    turn           T, needs physics:=mujoco. Plays the gamepad: angular.z = 0 for --before-s, then --turn
+                   for --turn-s, then 0 for --after-s. PASS if the robot turned left at least
+                   --min-yaw-deg by the end of the command, never faster than --max-yaw-rate-deg-s,
+                   has stopped turning (<= --stopped-deg-s) from --stop-within-s after it, and |pitch|
+                   stays under --max-pitch-deg. This is finding H-14's check.
 "Measured wheel velocity" is the exported `velocity` state [m/s] the velocity loop itself reads (the
 mean of the two wheels). With model_encoder_node it is the node's low-pass filtered speed over each cycle's real
 length (about 0.2 s of lag at 100 Hz; it no longer reads half the speed, finding U-2), and
@@ -603,10 +608,11 @@ END_SLACK_S = 0.05
 #                       reads (see the docstring above)
 #   position_m          the exported `position` [m]          (no check reads these two since 2026-11-23; kept so
 #   right_velocity_m_s  the right wheel's exported `velocity` [m/s]   samples.csv keeps its columns for plotting)
-Sample = namedtuple("Sample", "t_s pitch_deg pitch_rate_deg_s mean_velocity_m_s position_m right_velocity_m_s")
+#   yaw_deg             exported yaw [deg], + = left; always 0 in the planar model (T reads it)
+Sample = namedtuple("Sample", "t_s pitch_deg pitch_rate_deg_s mean_velocity_m_s position_m right_velocity_m_s yaw_deg")
 # The column names of samples.csv, in Sample's order (the first says what t_s counts from).
 SAMPLES_CSV_HEADER = ["t_after_release_s", "pitch_deg", "pitch_rate_deg_s", "mean_velocity_m_s",
-                      "position_m", "right_velocity_m_s"]
+                      "position_m", "right_velocity_m_s", "yaw_deg"]
 
 
 def release_stamp(launch_log):
@@ -646,7 +652,8 @@ def record_from_release(rec, args, record_s, topic="/dynamic_joint_states", duri
                 t_s=stamp_s(msg) - release, pitch_deg=left.get("pitch", math.nan),
                 pitch_rate_deg_s=left.get("pitch_rate", math.nan), mean_velocity_m_s=v,
                 position_m=left.get("position", math.nan),
-                right_velocity_m_s=right.get("velocity", math.nan)))
+                right_velocity_m_s=right.get("velocity", math.nan),
+                yaw_deg=left.get("yaw", math.nan)))
 
     end = time.monotonic() + record_s + args.wait
     while time.monotonic() < end:
@@ -903,6 +910,74 @@ def check_velocity_step(args):
                   f"{overshoot_pct:.1f} %, peak |pitch| {peak_pitch:.3f} deg")
 
 
+def check_turn(args):
+    joint_states = "/dynamic_joint_states"
+    rec = Recorder([(joint_states, DynamicJointState, DEPTH)])
+    gamepad = rec.create_publisher(TwistStamped, "/diffbot_base_controller/cmd_vel", 10)
+    state = {"next": time.monotonic()}
+    stop_s = args.before_s + args.turn_s  # [s after release] the turn command ends
+    record_s = stop_s + args.after_s
+    heading = []  # (s after release, yaw [deg], counted on past +-180)
+
+    def drive(t_s):
+        """The fake gamepad, at --rate-hz."""
+        now = time.monotonic()
+        if now < state["next"]:
+            return
+        state["next"] = now + 1.0 / args.rate_hz
+        command = TwistStamped()
+        command.header.stamp = rec.get_clock().now().to_msg()
+        if t_s is not None and args.before_s <= t_s < stop_s:
+            command.twist.angular.z = args.turn
+        gamepad.publish(command)
+
+    release, samples = record_from_release(rec, args, record_s, during=drive)
+    rec.destroy_node()
+    if release is None:
+        return finish(args.out, {}, COULD_NOT_JUDGE,
+                      f"no 'releasing the simulated robot' line in the launch log within {args.wait} s")
+    write_samples(args.out, samples)
+    problem = coverage_problem(samples, args, record_s)
+    if problem:
+        return finish(args.out, {"samples": len(samples)}, COULD_NOT_JUDGE, problem)
+    if not all(math.isfinite(s.yaw_deg) and math.isfinite(s.pitch_deg) for s in samples):
+        # NaN is neither above nor below a limit, so every test below would let it through.
+        return finish(args.out, {"samples": len(samples)}, COULD_NOT_JUDGE, "a sample has no yaw or no pitch")
+    for s in samples:
+        yaw = s.yaw_deg
+        if heading:  # the step from the last sample, the short way round
+            yaw = heading[-1][1] + (yaw - heading[-1][1] + 180.0) % 360.0 - 180.0
+        heading.append((s.t_s, yaw))
+
+    def turned_deg(from_s, to_s):
+        inside = [yaw for t, yaw in heading if from_s <= t <= to_s]
+        return inside[-1] - inside[0]
+
+    # The turning rate over 0.1 s, so one late sample does not look like a jump.
+    rates = [(b[0], abs(b[1] - a[1]) / (b[0] - a[0])) for a, b in zip(heading, heading[10:])]
+    fastest = max(rate for _, rate in rates)
+    after = max(rate for t, rate in rates if t >= stop_s + args.stop_within_s)
+    yaw = turned_deg(args.before_s, stop_s)
+    peak_pitch = max(abs(s.pitch_deg) for s in samples)
+    metrics = {
+        "samples": len(samples), "release_stamp_s": release, "turned_deg": yaw,
+        "fastest_deg_s": fastest, "fastest_after_stop_deg_s": after, "peak_abs_pitch_deg": peak_pitch,
+        "fell_at_s": fell_at(samples, args.tipover_deg), "last_stamp_s": release + samples[-1].t_s,
+    }
+    seen = (f"turned {yaw:.1f} deg in {args.turn_s:g} s, fastest {fastest:.1f} deg/s, at most {after:.2f} deg/s "
+            f"from {args.stop_within_s:g} s after the command ended, peak |pitch| {peak_pitch:.3f} deg")
+    print(f"scenario_checks: {seen}")
+    if fastest > args.max_yaw_rate_deg_s:
+        return finish(args.out, metrics, FAIL, f"the turn ran away (limit {args.max_yaw_rate_deg_s} deg/s): {seen}")
+    if yaw < args.min_yaw_deg:
+        return finish(args.out, metrics, FAIL, f"it did not turn left {args.min_yaw_deg} deg: {seen}")
+    if after > args.stopped_deg_s:
+        return finish(args.out, metrics, FAIL, f"it did not stop turning (limit {args.stopped_deg_s} deg/s): {seen}")
+    if peak_pitch > args.max_pitch_deg:
+        return finish(args.out, metrics, FAIL, f"it leaned too far (limit {args.max_pitch_deg} deg): {seen}")
+    return finish(args.out, metrics, PASS, seen)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="check", required=True)
@@ -981,6 +1056,17 @@ def main():
     p.add_argument("--max-pitch-deg", type=float, required=True, help="limit on |pitch| [deg]")
     p.add_argument("--watchdog-trip-cannot-judge", action="store_true",
                    help="exit 2 instead of judging when command_timed_out went True during the step")
+    p = scenario("turn", check_turn, None)  # its timing is --before-s, --turn-s, --after-s
+    p.add_argument("--turn", type=float, required=True, help="angular.z of the fake gamepad, + = left")
+    p.add_argument("--rate-hz", type=float, default=20.0, help="fake gamepad rate [Hz]")
+    p.add_argument("--before-s", type=float, required=True, help="no command this long after release [s]")
+    p.add_argument("--turn-s", type=float, required=True, help="how long the turn is held [s]")
+    p.add_argument("--after-s", type=float, required=True, help="how long to watch afterwards [s]")
+    p.add_argument("--min-yaw-deg", type=float, required=True, help="turn at least this far [deg]")
+    p.add_argument("--max-yaw-rate-deg-s", type=float, required=True, help="never faster [deg/s]")
+    p.add_argument("--stop-within-s", type=float, required=True, help="[s after the command ends]")
+    p.add_argument("--stopped-deg-s", type=float, required=True, help="this slow counts as stopped [deg/s]")
+    p.add_argument("--max-pitch-deg", type=float, required=True, help="limit on |pitch| [deg]")
     args = parser.parse_args()
 
     rclpy.init()
