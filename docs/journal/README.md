@@ -119,3 +119,4 @@ Exact commands a stranger runs to get the same result.
 | 2026-12-24 | [The balance point read -8.1 deg: move pitch 0 there, then run the stand test](2026-12-24-balance-point-offset-and-stand-test.md) |
 | 2027-01-01 | [Give the simulated robot 3D physics (MuJoCo), shaped from the CAD](2027-01-01-mujoco-3d-sim.md) |
 | 2027-01-01 | [Make turning stop running away: both velocity loops read the average wheel speed (H-14)](2027-01-01-average-wheel-speed.md) |
+| 2027-01-01 | [The 3D viewer runs on Windows at full frame rate](2027-01-01-windows-viewer.md) |

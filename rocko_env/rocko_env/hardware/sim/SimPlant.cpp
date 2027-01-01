@@ -405,8 +405,7 @@ void SimPlant::start_viewer_topics()
 
 void SimPlant::publish_viewer_pose()
 {
-  if (!pose_publisher_ || ++reads_since_pose_ < kReadsPerViewerPose) {return;}
-  reads_since_pose_ = 0;
+  if (!pose_publisher_) {return;}
   model_->copy_scene_pose(pose_message_.data);
   pose_publisher_->publish(pose_message_);
 }

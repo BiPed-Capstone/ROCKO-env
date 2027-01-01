@@ -4,6 +4,9 @@
   ros2 launch rocko_env rocko_sim.launch.py physics:=mujoco     # terminal 1
   python3 sim/mujoco_viewer.py                                  # terminal 2
 
+On Windows with the simulation in WSL, run this same file with Windows' Python: it draws much more smoothly
+there (docs/guides/drive-the-3d-sim.md).
+
 Click the window, then:  up/down arrow = faster/slower   left/right arrow = turn   space = stop
 The drive command goes where the gamepad's would (diffbot_base_controller/cmd_vel), so the ramp, the
 watchdog and the whole cascade are in the loop. This window only draws: the physics runs in the
@@ -21,7 +24,9 @@ import os
 import sys
 import time
 
-SPEED_STEP_M_S = 0.05   # [m/s] per key press; the robot's default cap is 0.5 m/s (BalanceTeleop.py)
+from viewer_link import PipeLink, RosLink
+
+SPEED_STEP_M_S = 0.1    # [m/s] per key press; the robot's default cap is 0.5 m/s (BalanceTeleop.py)
 MAX_SPEED_M_S = 0.5
 TURN_STEP = 0.05        # angular.z per key press. DiffDriveController.py uses it as the wheels'
 MAX_TURN = 0.5          #   speed difference from the middle [m/s], + = left
@@ -40,44 +45,37 @@ def main():
     parser.add_argument("--seconds", type=float, default=10.0, help="length of the --gif")
     args = parser.parse_args()
 
+    # Both are read when mujoco is imported.
     if args.gif:
-        os.environ.setdefault("MUJOCO_GL", "egl")  # draw without a display; read when mujoco is imported
+        if sys.platform != "win32":
+            os.environ.setdefault("MUJOCO_GL", "egl")  # draw without a display
+    elif os.path.exists("/dev/dxg"):
+        # On WSL: draw with the graphics card. Left alone, Ubuntu 24.04 draws on the
+        # processor there and keeps about six cores busy. (Frames per second stay about the same.)
+        os.environ.setdefault("GALLIUM_DRIVER", "d3d12")
     try:
         import mujoco
         import mujoco.viewer
     except ImportError as error:
         sys.exit(f"{error}\nInstall it as docs/guides/drive-the-3d-sim.md says.")
-    import rclpy
-    import rclpy.signals
-    from geometry_msgs.msg import TwistStamped
-    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-    from std_msgs.msg import Float64MultiArray, String
+    # On Windows ROS runs inside WSL, so a helper there does the ROS part.
+    link = PipeLink() if sys.platform == "win32" else RosLink()
 
-    # Ctrl-C then arrives as Python's KeyboardInterrupt instead of ending ROS under the running loop.
-    rclpy.init(signal_handler_options=rclpy.signals.SignalHandlerOptions.NO)
-    node = rclpy.create_node("mujoco_viewer")
-    latest = {"scene": None, "pose": None}
-    node.create_subscription(
-        String, "sim/scene_xml", lambda m: latest.update(scene=m.data),
-        QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
-    node.create_subscription(
-        Float64MultiArray, "sim/scene_pose", lambda m: latest.update(pose=m.data),
-        QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
-
-    print("waiting for the simulation (rocko_sim.launch.py physics:=mujoco) ...")
-    while latest["scene"] is None or latest["pose"] is None:
-        rclpy.spin_once(node, timeout_sec=0.5)
-    model = mujoco.MjModel.from_xml_string(latest["scene"])
+    print("waiting for the simulation (rocko_sim.launch.py physics:=mujoco) ...", flush=True)
+    while link.scene is None or link.pose is None:
+        if link.closed:
+            sys.exit("The helper inside WSL ended; its message is above.")
+        link.receive(0.5)
+    model = mujoco.MjModel.from_xml_string(link.scene)
     data = mujoco.MjData(model)
 
-    def update_pose():
-        """Takes in everything that has arrived and places the robot where the last message says."""
-        rclpy.spin_once(node, timeout_sec=0.005)
-        data.qpos[:] = latest["pose"]
-        mujoco.mj_forward(model, data)  # where every part is now; no time passes
+    def place_robot():
+        """Put the robot where the latest pose says. No time passes: the physics runs elsewhere."""
+        data.qpos[:] = link.pose
+        mujoco.mj_forward(model, data)
 
     if args.gif:
-        record_gif(mujoco, model, data, update_pose, args.gif, args.seconds)
+        record_gif(mujoco, model, data, link, place_robot, args.gif, args.seconds)
         return
 
     drive = {"speed": 0.0, "turn": 0.0}
@@ -92,36 +90,32 @@ def main():
             drive.update(speed=0.0, turn=0.0)
         else:
             return
-        print(f"speed {drive['speed']:+.2f} m/s, turn {drive['turn']:+.2f}")
+        print(f"speed {drive['speed']:+.2f} m/s, turn {drive['turn']:+.2f}", flush=True)
 
-    publisher = node.create_publisher(TwistStamped, "diffbot_base_controller/cmd_vel", 10)
-
-    def send_command():
-        message = TwistStamped()
-        message.header.stamp = node.get_clock().now().to_msg()
-        message.twist.linear.x = drive["speed"]
-        message.twist.angular.z = drive["turn"]
-        publisher.publish(message)
-
-    node.create_timer(1.0 / COMMAND_RATE_HZ, send_command)
-    print(__doc__.split("\n\n")[2])
+    print(__doc__.split("\n\n")[3])
     with mujoco.viewer.launch_passive(model, data, key_callback=on_key) as viewer:
         viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING  # follow the robot; the mouse still orbits
         viewer.cam.trackbodyid = model.body("base_link").id
         viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 1.8, 135, -18
-        while viewer.is_running():
-            with viewer.lock():
-                update_pose()
-            viewer.sync()
+        next_command = 0.0
+        while viewer.is_running() and not link.closed:
+            if link.receive(0.02):  # waits with the window unlocked, so waiting never holds up drawing
+                with viewer.lock():
+                    place_robot()
+                viewer.sync()
+            if time.monotonic() >= next_command:
+                link.send(**drive)
+                next_command = time.monotonic() + 1.0 / COMMAND_RATE_HZ
 
 
-def record_gif(mujoco, model, data, update_pose, path, seconds):
+def record_gif(mujoco, model, data, link, place_robot, path, seconds):
     from PIL import Image
     renderer = mujoco.Renderer(model, height=360, width=480)
     frames = []
     start = time.monotonic()
     while time.monotonic() - start < seconds:
-        update_pose()
+        link.receive(0.02)
+        place_robot()
         if time.monotonic() - start >= len(frames) / GIF_RATE_HZ:
             renderer.update_scene(data, camera="follow")
             frames.append(Image.fromarray(renderer.render()))

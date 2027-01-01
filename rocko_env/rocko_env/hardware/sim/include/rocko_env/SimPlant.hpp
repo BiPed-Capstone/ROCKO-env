@@ -86,12 +86,10 @@ private:
   // is fine for a simulator; the real hardware plugins must not do it (CLAUDE.md §6).
   void start_viewer_topics();
   void publish_viewer_pose();
-  static constexpr int kReadsPerViewerPose = 2;  // 100 Hz control loop: 50 poses a second
   rclcpp::Node::SharedPtr viewer_node_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr scene_publisher_;
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr pose_publisher_;
   std_msgs::msg::Float64MultiArray pose_message_;
-  int reads_since_pose_ = 0;
 };
 
 }  // namespace rocko_env

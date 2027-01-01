@@ -3,7 +3,7 @@
 Watch the simulated robot in a 3D window and drive it from the keyboard. What it is and is not:
 [mujoco-plant.md](../architecture/mujoco-plant.md).
 
-**Which machine:** a laptop with ROS 2 Jazzy on Ubuntu 24.04 (on Windows: WSL 2). Not the Pi. The dev container can run the
+**Which machine:** a laptop with ROS 2 Jazzy on Ubuntu 24.04 (on Windows: WSL 2, and see [On Windows](#on-windows)). Not the Pi. The dev container can run the
 simulation but has no display: use `--gif` there.
 
 ## Once
@@ -31,16 +31,35 @@ ros2 launch rocko_env rocko_sim.launch.py physics:=mujoco      # terminal 1
 ~/mujoco-venv/bin/python sim/mujoco_viewer.py                  # terminal 2
 ```
 
-Success: a window shows the robot standing still. Click it, press the up arrow twice, and it rolls forward.
+Success: a window shows the robot standing still. Click it, press the up arrow once, and it rolls forward.
 
 | Key | Does |
 | --- | --- |
-| up / down | 0.05 m/s faster / slower |
+| up / down | 0.1 m/s faster / slower, up to 0.5 |
 | left / right | turn. Nothing corrects the turn, so the robot turns about a third less than asked ([H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)) |
 | space | command zero |
 
 Press space before closing the window: closing it while driving is a sudden stop. Restart the viewer whenever you restart
 the launch; it reads the scene once.
+
+## On Windows
+
+Run terminal 1 in WSL as above, but run the viewer with Windows' own Python. It needs no ROS. Once, in PowerShell:
+
+```powershell
+python -m venv $HOME\rocko-viewer
+& $HOME\rocko-viewer\Scripts\python.exe -m pip install mujoco==3.12.0
+```
+
+Each time, with your own distro and user name in the path (`wsl -l` lists the distros):
+
+```powershell
+& $HOME\rocko-viewer\Scripts\python.exe \\wsl.localhost\Ubuntu-24.04\home\me\ros2_ws\src\ROCKO-env\sim\mujoco_viewer.py
+```
+
+The same window and keys. The viewer starts a helper in WSL that passes positions out and drive commands in
+([viewer_link.py](../../sim/viewer_link.py)); it ends with the window. Measured on one PC in a 1700 x 950 window: 144 frames
+a second (the monitor's limit), against 27 to 39 for the viewer inside WSL, where every picture has to be copied to Windows.
 
 ## Variations (add to the launch line)
 
@@ -62,5 +81,7 @@ All of them: `ros2 launch rocko_env rocko_sim.launch.py --show-args`.
 | You see | Why |
 | --- | --- |
 | `this build has no MuJoCo` | the apt package was installed after the build: build again |
+| a jerky window on WSL | the viewer is running inside WSL: run it [on Windows](#on-windows). The simulation itself runs on time either way |
+| `The helper inside WSL ended` | the workspace is not built, or the path names the wrong distro |
 | the viewer waits for ever | terminal 1 is not running, or runs `physics:=planar` |
 | `C3` or scenario `I` fails now and then on WSL | the system clock is being stepped (seen: -1.3 s about every 30 s, with `systemd-timesyncd` and Windows correcting it against each other). `sudo systemctl disable --now systemd-timesyncd` inside WSL stopped it |
