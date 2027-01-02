@@ -94,4 +94,15 @@ dev container.
 
 On top of the Windows viewer's commits, the code was reviewed by two agents against the repo's reviewer definitions, and their findings were
 fixed (one is left and named in `sim/mujoco_viewer.py`: a frozen window thread keeps a held key down). Rerun on the merged code:
-MERGED
+
+
+| Tier | Command, from a clean clone at `938cbdf` | Result |
+| --- | --- | --- |
+| 0, 1, 2 | `verify_urdf.sh`; `build_ros.sh`; `verify_mock.sh`, and `tank`; `verify_supervisor.sh` | exit 0 each |
+| 3 | `verify_sim.sh` and `scenarios`, planar; `verify_tools.sh` | exit 0 each |
+| 3 | `SIM_PHYSICS=mujoco ./verify_sim.sh` | **exit 1: only `S1`** (0.030 deg, limit 0.01) |
+| 3 | the same with `scenarios` | exit 0; `T` turned 115.9 deg |
+| host | `tools/run_ladder.sh --host` | exit 0 |
+
+After that only the viewer and docs changed. **Closing the viewer on Windows crashed** (1 of 12 tries): MuJoCo deletes its window while our
+loop still uses it. Fixed: no crash in 80 more. But 4 of those 80 froze on closing instead; not solved.

@@ -25,6 +25,7 @@ Needs the mujoco Python package, the same version as the ROS one (docs/guides/dr
 import argparse
 import os
 import sys
+import threading
 import time
 
 from viewer_link import PipeLink, RosLink
@@ -104,30 +105,49 @@ def main():
         return ((glfw.get_key(window[0], plus_key) == glfw.PRESS)
                 - (glfw.get_key(window[0], minus_key) == glfw.PRESS))
 
+    # When the window closes, MuJoCo's window thread deletes the viewer at once, even while the loop below is
+    # using it: 1 close in 12 crashed. So that thread waits here until the loop has let go.
+    # Known issue: on Windows the window sometimes freezes on closing instead (4 of 40 tries). Cause not found;
+    # end it from the Task Manager. The simulation is not affected.
+    # (_Simulate is MuJoCo's own, not public: look here first after changing the mujoco version.)
+    loop_done, window_gone = threading.Event(), threading.Event()
+    delete_viewer = mujoco.viewer._Simulate.destroy
+
+    def delete_viewer_later(simulate):
+        loop_done.wait()
+        delete_viewer(simulate)
+        window_gone.set()
+
+    mujoco.viewer._Simulate.destroy = delete_viewer_later
+
     speed = turn = 0.0
     print(__doc__.split("\n\n")[3])
-    with mujoco.viewer.launch_passive(model, data, key_callback=on_key) as viewer:
-        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING  # follow the robot; the mouse still orbits
-        viewer.cam.trackbodyid = model.body("base_link").id
-        viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 1.8, 135, -18
-        next_command = last_command = time.monotonic()
-        while viewer.is_running() and not link.closed:
-            if link.receive(0.02):  # waits with the window unlocked, so waiting never holds up drawing
-                with viewer.lock():
-                    place_robot()
-                viewer.sync()
-            if time.monotonic() >= next_command:
-                now = time.monotonic()
-                dt = min(now - last_command, 0.1)
-                last_command = now
-                if not viewer.is_running():
-                    break  # closed while we waited: its keys can no longer be read
-                speed = held(speed, direction(glfw.KEY_UP, glfw.KEY_DOWN), SPEED_PER_S, MAX_SPEED_M_S, dt)
-                turn = held(turn, direction(glfw.KEY_LEFT, glfw.KEY_RIGHT), TURN_PER_S, MAX_TURN, dt)
-                link.send(speed, turn)
-                viewer.set_texts((None, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, "asked speed\nasked turn",
-                                  f"{speed:+.2f} m/s\n{turn:+.2f}"))
-                next_command = now + 1.0 / COMMAND_RATE_HZ
+    try:
+        with mujoco.viewer.launch_passive(model, data, key_callback=on_key) as viewer:
+            viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING  # follow the robot; the mouse still orbits
+            viewer.cam.trackbodyid = model.body("base_link").id
+            viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 1.8, 135, -18
+            next_command = last_command = time.monotonic()
+            while viewer.is_running() and not link.closed:
+                if link.receive(0.02):  # waits with the window unlocked, so waiting never holds up drawing
+                    with viewer.lock():
+                        place_robot()
+                    viewer.sync()
+                if time.monotonic() >= next_command:
+                    now = time.monotonic()
+                    dt = min(now - last_command, 0.1)
+                    last_command = now
+                    if not viewer.is_running():
+                        break  # closed while we waited: its keys can no longer be read
+                    speed = held(speed, direction(glfw.KEY_UP, glfw.KEY_DOWN), SPEED_PER_S, MAX_SPEED_M_S, dt)
+                    turn = held(turn, direction(glfw.KEY_LEFT, glfw.KEY_RIGHT), TURN_PER_S, MAX_TURN, dt)
+                    link.send(speed, turn)
+                    viewer.set_texts((None, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, "asked speed\nasked turn",
+                                      f"{speed:+.2f} m/s\n{turn:+.2f}"))
+                    next_command = now + 1.0 / COMMAND_RATE_HZ
+    finally:
+        loop_done.set()
+        window_gone.wait(3.0)  # leaving while the window is being deleted would crash too
 
 
 def record_gif(mujoco, model, data, link, place_robot, path, seconds):
