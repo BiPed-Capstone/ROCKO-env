@@ -76,8 +76,14 @@ INC=(-I rocko_env/rocko_env/hardware/sensors/bno055/include -I rocko_env/rocko_e
      -I rocko_env/rocko_env/controllers/add_feedforward/include -I rocko_env/rocko_env/hardware/motors/include)
 for t in tools/*_test.cpp; do
   n=$(basename "$t" .cpp)
+  [ "$n" = mujoco_plant_model_test ] && continue  # needs MuJoCo: its own script, below
   step "host test $n" bash -c "g++ -std=c++17 -Wall -Wextra ${INC[*]} '$t' -o '$LOG_DIR/$n.bin' && '$LOG_DIR/$n.bin'"
 done
+if [ -f "${MUJOCO_DIR:-/opt/ros/jazzy/opt/mujoco_vendor}/include/mujoco/mujoco.h" ]; then
+  step "host test mujoco_plant_model_test" tools/run_mujoco_plant_test.sh
+else
+  RESULTS+=("NOT RUN  host test mujoco_plant_model_test (no MuJoCo on this machine)")
+fi
 for t in tools/*_test.py; do
   step "host test $(basename "$t")" env PYTHONDONTWRITEBYTECODE=1 python3 -I "$t"
 done

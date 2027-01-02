@@ -1,0 +1,58 @@
+<mujoco model="rocko_terrain">
+  <!-- A course to drive over. Straight ahead, harder as you go (x = metres from the start, everything 3 m wide):
+         2, 4, 6, 8    round bumps, 5, 10, 15 and 20 mm high
+         10 to 12      washboard: 5 mm ridges, 20 cm apart
+         14 to 16      8 mm bumps under one wheel at a time: left, right, left, right
+         18 to 23      a ramp: 6 deg up, a flat top 21 cm high, 6 deg down
+         26 to 31      rolling hills, 6 cm high
+       To the left (y = 5): higher hills, 12 cm. To the right (y = -5): cobbles, 12 mm.
+       A box's pos is its centre and its size is HALF of each side. Round shapes are mostly under the floor. -->
+  <include file="rocko_robot.xml"/>
+  <default>
+    <default class="bumps"><geom type="capsule" rgba="0.95 0.7 0.15 1"/></default>
+    <!-- a cylinder lying across the course, radius 2 m: only its top is above the floor -->
+    <default class="hill"><geom type="cylinder" size="2 1.5" euler="1.5708 0 0" rgba="0.45 0.65 0.4 1"/></default>
+    <default class="ramp"><geom type="box" rgba="0.6 0.65 0.75 1"/></default>
+  </default>
+  <worldbody>
+    <geom name="floor" type="plane" size="40 40 0.1" material="floor"/>
+
+    <!-- radius 30 mm, lowered so that the named height sticks out -->
+    <geom name="bump_5mm" class="bumps" size="0.03" fromto="2 -1.5 -0.025 2 1.5 -0.025"/>
+    <geom name="bump_10mm" class="bumps" size="0.03" fromto="4 -1.5 -0.02 4 1.5 -0.02"/>
+    <geom name="bump_15mm" class="bumps" size="0.03" fromto="6 -1.5 -0.015 6 1.5 -0.015"/>
+    <geom name="bump_20mm" class="bumps" size="0.03" fromto="8 -1.5 -0.01 8 1.5 -0.01"/>
+
+    <replicate count="11" offset="0.2 0 0">
+      <geom name="washboard" class="bumps" size="0.03" fromto="10 -1.5 -0.025 10 1.5 -0.025"/>
+    </replicate>
+
+    <geom name="left_1" class="bumps" size="0.03" fromto="14 0 -0.022 14 1.5 -0.022"/>
+    <geom name="right_1" class="bumps" size="0.03" fromto="14.7 -1.5 -0.022 14.7 0 -0.022"/>
+    <geom name="left_2" class="bumps" size="0.03" fromto="15.4 0 -0.022 15.4 1.5 -0.022"/>
+    <geom name="right_2" class="bumps" size="0.03" fromto="16.1 -1.5 -0.022 16.1 0 -0.022"/>
+
+    <!-- 6 deg = 0.1047 rad. Each slope is 2 m long and 21 cm high; its top surface meets the floor and the flat top. -->
+    <geom name="ramp_up" class="ramp" size="1 1.5 0.05" pos="19 0 0.0548" euler="0 -0.1047 0"/>
+    <geom name="ramp_top" class="ramp" size="0.52 1.5 0.05" pos="20.5 0 0.159"/>
+    <geom name="ramp_down" class="ramp" size="1 1.5 0.05" pos="22 0 0.0548" euler="0 0.1047 0"/>
+
+    <geom name="hill_1" class="hill" pos="26.5 0 -1.94"/>
+    <geom name="hill_2" class="hill" pos="27.5 0 -1.94"/>
+    <geom name="hill_3" class="hill" pos="28.5 0 -1.94"/>
+    <geom name="hill_4" class="hill" pos="29.5 0 -1.94"/>
+    <geom name="hill_5" class="hill" pos="30.5 0 -1.94"/>
+
+    <geom name="high_hill_1" class="hill" pos="4 5 -1.88"/>
+    <geom name="high_hill_2" class="hill" pos="5.4 5 -1.88"/>
+    <geom name="high_hill_3" class="hill" pos="6.8 5 -1.88"/>
+
+    <!-- 12 mm high domes, 10 cm apart, every second row shifted -->
+    <replicate count="10" offset="0.2 0 0">
+      <replicate count="20" offset="0 0.1 0">
+        <geom name="cobble" type="sphere" size="0.09" pos="3 -6 -0.078" rgba="0.55 0.5 0.45 1"/>
+        <geom name="cobble_shifted" type="sphere" size="0.09" pos="3.1 -5.95 -0.078" rgba="0.62 0.57 0.5 1"/>
+      </replicate>
+    </replicate>
+  </worldbody>
+</mujoco>

@@ -1,0 +1,108 @@
+<mujoco>
+  <!-- ROCKO for MuJoCo: how the robot is put together. Every scene in this folder includes it.
+       x = forward, y = left, z = up. Lengths in m, masses in kg, inertias in kg m^2.
+
+       THE SIZES OF THE WHEELS AND THE TOTAL MASSES HERE ARE PLACEHOLDERS. MujocoPlantModel.cpp replaces
+       them at start-up with the values in description/urdf/rocko.urdf.xacro. Change them there.
+
+       The shapes and the way the mass is spread come from the team's CAD (ROCKO_Assembly.STEP, 2027-01-01), in
+       the pose the legs have there. The real legs can fold, this model's cannot. tools/cad_to_mujoco.py makes
+       rocko_cad.xml and the inertial lines below, and with its check option compares this file with the CAD. -->
+  <compiler angle="radian"/>
+  <!-- elliptic cones and impratio: less creeping slip between tyre and floor -->
+  <option integrator="implicitfast" cone="elliptic" impratio="10"/>
+
+  <include file="rocko_cad.xml"/>
+  <asset>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.55 0.7 0.85" rgb2="0.95 0.97 1" width="256" height="1536"/>
+    <texture name="tiles" type="2d" builtin="checker" rgb1="0.82 0.84 0.86" rgb2="0.72 0.75 0.78" width="512" height="512"/>
+    <!-- one texture repeat is 2 x 2 squares, so with texuniform each square is 0.25 m -->
+    <material name="floor" texture="tiles" texrepeat="2 2" texuniform="true"/>
+  </asset>
+
+  <default>
+    <!-- What touches the floor: a wheel with a rounded tread, so it touches in the middle. (A flat-edged
+         cylinder pivots on its outer edge in a turn, which made the wheels look 3 cm further apart.)
+         Hidden in the viewer: group 3.
+         condim 4 = sliding friction plus resistance to twisting on the spot. friction's second number is
+         that resistance [m], about the size of the contact patch; invented.
+         priority 1: the tyre's friction is used, not the floor's.
+         solref 0.004 s: how quickly a contact pushes back, stiff enough that the tyre barely sinks in. -->
+    <default class="tyre">
+      <geom type="ellipsoid" condim="4" friction="1 0.003 0.0001" priority="1" solref="0.004 1" group="3"/>
+    </default>
+    <!-- What the body bumps into things with: a few simple shapes around the CAD's. Hidden too: group 3. -->
+    <default class="bump">
+      <geom type="capsule" group="3" rgba="0.9 0.3 0.2 0.4"/>
+    </default>
+    <!-- What you see: the CAD's own shapes (rocko_cad.xml), and a mark on each tyre (not in the CAD) so you can
+         see it turn. No contact and no mass. -->
+    <default class="look">
+      <geom type="mesh" contype="0" conaffinity="0" mass="0" group="1"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 4" dir="0 0 -1" directional="true" castshadow="false"/>
+    <body name="base_link" pos="0 0 0.06">  <!-- its origin is the middle of the axle -->
+      <freejoint name="base_free"/>
+      <camera name="follow" mode="trackcom" pos="-1.1 -1.1 0.65" xyaxes="0.707 -0.707 0 0.25 0.25 0.935"/>
+      <!-- How the mass is spread, from the CAD's solids and GUESSED weights. fullinertia = Ixx Iyy Izz Ixy Ixz Iyz
+           about the centre of mass. MujocoPlantModel.cpp scales it to body_mass_kg and puts the centre of
+           mass at com_height_m. -->
+      <inertial mass="4.445" pos="0.0000 0.0020 0.2763" fullinertia="0.1074 0.04232 0.09265 0.0002939 -0.001197 0.0001471"/>
+      <!-- Pitch 0 is the pose in which the robot balances. In the CAD's pose the centre of mass is 10 mm
+           behind the axle, so the whole body is turned 0.038 rad (2.2 deg) forward. -->
+      <frame euler="0 0.0380 0">
+        <!-- The CAD file has no colours (all of it is SolidWorks' default grey): these are chosen here. -->
+        <geom mesh="head" class="look" rgba="0.9 0.45 0.12 1"/>
+        <geom mesh="bumpers" class="look" rgba="0.2 0.21 0.23 1"/>
+        <geom mesh="eye_whites" class="look" rgba="1 1 1 1"/>
+        <geom mesh="eye_pupils" class="look" rgba="0.08 0.08 0.09 1"/>
+        <geom mesh="legs" class="look" rgba="0.33 0.36 0.4 1"/>
+        <geom mesh="pulleys" class="look" rgba="0.15 0.15 0.16 1"/>
+        <geom mesh="mounts" class="look" rgba="0.55 0.57 0.6 1"/>
+        <geom mesh="battery" class="look" rgba="0.13 0.3 0.6 1"/>
+        <geom mesh="motors" class="look" rgba="0.72 0.72 0.74 1"/>
+        <geom mesh="boards" class="look" rgba="0.1 0.45 0.2 1"/>
+        <geom mesh="metal" class="look" rgba="0.78 0.78 0.8 1"/>
+
+        <!-- The head's back slopes, so a box would stick out behind it. MuJoCo collides a mesh as its convex
+             hull: the skin you would get by stretching a sheet of rubber around it. -->
+        <geom name="head_bump" class="bump" type="mesh" mesh="head"/>
+        <geom name="bumpers_bump" class="bump" type="mesh" mesh="bumpers"/>
+        <geom name="left_shin" class="bump" size="0.0127" fromto="0 0.233 0 -0.053 0.233 0.197"/>
+        <geom name="right_shin" class="bump" size="0.0127" fromto="0 -0.233 0 -0.053 -0.233 0.197"/>
+        <geom name="left_thigh" class="bump" type="box" size="0.025 0.0355 0.105" pos="-0.0435 0.1947 0.2685" euler="0 0.03 0"/>
+        <geom name="right_thigh" class="bump" type="box" size="0.025 0.0355 0.105" pos="-0.0435 -0.1947 0.2685" euler="0 0.03 0"/>
+        <geom name="left_crank" class="bump" size="0.0125" fromto="-0.036 0.168 0.135 0.045 0.168 0.284"/>
+        <geom name="right_crank" class="bump" size="0.0125" fromto="-0.036 -0.168 0.135 0.045 -0.168 0.284"/>
+        <geom name="left_elbow_wheel" class="bump" type="cylinder" size="0.0275" fromto="-0.0462 0.1763 0.174 -0.0462 0.2013 0.174"/>
+        <geom name="right_elbow_wheel" class="bump" type="cylinder" size="0.0275" fromto="-0.0462 -0.1763 0.174 -0.0462 -0.2013 0.174"/>
+      </frame>
+      <body name="left_wheel" pos="0 0.194 0">
+        <joint name="left_wheel_joint" type="hinge" axis="0 1 0"/>
+        <inertial mass="0.239" pos="0.0000 0.0014 0.0000" fullinertia="0.0002711 0.0005066 0.0002711 -5.426e-10 -9.397e-11 3.575e-10"/>
+        <geom name="left_wheel_tyre" class="tyre" size="0.06 0.016 0.06"/>
+        <geom mesh="left_wheel" class="look" rgba="0.12 0.12 0.13 1"/>
+        <geom mesh="left_wheel_hub" class="look" rgba="0.95 0.75 0.2 1"/>
+        <geom name="left_wheel_mark" class="look" type="box" size="0.0045 0.0165 0.004" pos="0.055 0 0" rgba="0.95 0.75 0.2 1"/>
+      </body>
+      <body name="right_wheel" pos="0 -0.194 0">
+        <joint name="right_wheel_joint" type="hinge" axis="0 1 0"/>
+        <inertial mass="0.239" pos="0.0000 -0.0014 0.0000" fullinertia="0.0002711 0.0005066 0.0002711 5.226e-10 8.827e-11 3.861e-10"/>
+        <geom name="right_wheel_tyre" class="tyre" size="0.06 0.016 0.06"/>
+        <geom mesh="right_wheel" class="look" rgba="0.12 0.12 0.13 1"/>
+        <geom mesh="right_wheel_hub" class="look" rgba="0.95 0.75 0.2 1"/>
+        <geom name="right_wheel_mark" class="look" type="box" size="0.0045 0.0165 0.004" pos="0.055 0 0" rgba="0.95 0.75 0.2 1"/>
+      </body>
+    </body>
+  </worldbody>
+
+  <!-- Torque [N m] on each wheel, and the opposite torque on the body. The motor itself (voltage,
+       back-EMF, belt) is in SimPlantModel.hpp. -->
+  <actuator>
+    <motor name="left_motor" joint="left_wheel_joint"/>
+    <motor name="right_motor" joint="right_wheel_joint"/>
+  </actuator>
+</mujoco>

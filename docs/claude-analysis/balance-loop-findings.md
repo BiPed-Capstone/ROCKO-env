@@ -52,6 +52,7 @@ Severity reflects impact on the robot staying upright, not code quality.
 | H-11 | High | Nothing aged out the feedforward: if `DiffDriveController.py` died mid-turn, the wheels kept opposite biases and the gamepad could not stop them (found 2026-11-03; called H-A in the round-3 review and in code comments) — **fixed on `ai-forward`, awaiting robot** (2026-11-03; checked in the sim; the 200 ms limit is proposed) |
 | H-12 | High (shown in the model; unknown on the robot) | With every gain positive, the outer velocity loop is positive feedback unless the encoder reads negative when a positive wheel command drives the robot; under the sim's default signs it runs away and tips the model in about 10 s (found 2026-11-03, stage 5) — **addressed on the robot** (2026-11-24): the encoder reads positive under a positive command, so the velocity gains' signs were flipped ([proposal 0006](../proposals/0006-velocity-loop-sign-check.md) option A, accepted); magnitudes untuned |
 | H-13 | High (shown in the model; unknown on the robot) | A drive command reached the cascade as a step: a 0.5 m/s step, the smallest the gamepad path can send, leaned the model 21 deg and a 1.0 m/s step toppled it (found 2026-11-16) — **forward command ramped on `ai-forward`, awaiting robot**; the watchdog's step to zero is not ramped ([proposal 0012](../proposals/0012-command-ramp-and-watchdog-step.md)) |
+| H-14 | High (shown in the 3D model; unknown on the robot) | The velocity loops drive the two wheels apart: a turn command, or driving over bumps, grows into a fast spin on the spot that does not stop (found 2027-01-01) — **fixed in the model, awaiting robot**: both loops now read the average wheel speed |
 | M-1 | Medium | `RCLCPP_INFO` called every cycle from inside `write()` — **removed on `ai-forward`, compile-checked only** (2026-10-31) |
 | M-2 | Medium | Software PWM period equals the control period (both 100 Hz) |
 | M-3 | Medium | PWM value is never clamped to its valid range — **clamped on `ai-forward`, compile-checked only, awaiting robot** (2026-10-31) |
@@ -906,6 +907,76 @@ holds it: red with the ramp off, green with it. The numbers are in the [journal]
   [proposal 0012](../proposals/0012-command-ramp-and-watchdog-step.md).
 - A ramp bounds how fast the command changes, not how large it is: full stick still asks for 10 "m/s"
   (sim-plant.md U-5).
+
+---
+
+### H-14 — The velocity loops drive the two wheels apart
+
+**Where** `velocity_pid_controller` in `bringup/config/rocko_controllers.yaml` (and the sim's copy): one loop per wheel,
+each fed its own wheel's speed until the fix below.
+
+**What**
+
+To slow down, a balancing robot must first drive its wheels *faster*, to lean back. So the velocity loop's gain is
+negative: "this wheel is too fast" becomes "speed this wheel up". When both wheels do it together the body leans and
+the robot slows. When only one wheel is too fast, nothing leans: that wheel just speeds up, the other one the opposite
+way, and the difference grows. In numbers, a speed difference comes back multiplied by about
+
+```
+pitch p x velocity p x wheel radius x 0.72 = 15 x 12.5 x 0.06 x 0.72 = 8.1    (sim gains)
+                                             10 x  2   x 0.06 x 0.72 = 0.86   (robot's gains)
+```
+
+(0.72: how much of a commanded wheel speed the modelled motor and belt deliver, before friction and load.) Over 1, the
+difference grows. The robot's `p` alone is just under 1, but its velocity loop also has an integral (`i = -5`), which
+keeps adding to any difference that remains, so it grows too, more slowly. It stops only at the target-lean clamp:
+5 deg x 15 = 75 rad/s of wheel command with the sim gains, 5 x 10 = 50 rad/s with the robot's.
+
+**Shown in the 3D model (2027-01-01), not on the robot**
+
+| Run (`physics:=mujoco`, upright, flat) | Result |
+| --- | --- |
+| sim gains, turn command 0.1 for 0.3 s, then zero | spins on, wheels at -3.25 and +3.25 m/s, until the launch is stopped |
+| robot's gains, 0.05 for 0.2 s, then zero | the same, slower to grow: 2.1 m/s after 5 s |
+| sim gains, driving straight over the bumps scene, no turn command | starts to spin after the second bump |
+| sim gains, both loops fed the **mean** of the two speeds (a temporary edit) | turns while told to, stops when told to, drives straight |
+
+The planar model cannot show this: its two wheels are one. The 2026-11-25 floor test's "spinning in one direction" was
+both wheels the *same* way, a different fault (proposal 0017).
+
+**Fix (2027-01-01, at a team member's request; awaiting robot)**
+
+`rocko_env/AverageSpeedPidController`, used as `velocity_pid_controller`'s type in both YAML files: the stock
+`pid_controller`, with every wheel's PID reading the **average** speed of both wheels, which is the robot's forward speed.
+No gain, clamp, limit, name or topic changed. It is a controller and not a hardware change because on the robot each
+motor is its own hardware plugin, so no plugin sees both wheels.
+
+| 3D model, scenario `T` (turn command 0.2 for 3 s, then zero) | Turned | Fastest | From 1 s after the command |
+| --- | --- | --- | --- |
+| before (stock controller) | 2494 deg | 1023 deg/s | 978 deg/s: FAIL |
+| after | 120 deg | 44.5 deg/s | 0.00 deg/s: PASS |
+
+By hand, with the robot's gains (4.5 kg body, 275 mm centre of mass): a 0.05 turn tap of 0.2 s left the heading at +1.2 deg for
+the next 5 s, where the same kind of tap ran away before. Those gains still do not hold the model upright: it started to rock 6 s in.
+
+**What it does not do**
+
+- **Nothing corrects the turn.** It comes from the feedforward alone, so the model turned 120 of the 177 deg asked for,
+  a wheel with more friction makes the robot veer, and a small turn command may not overcome the motors' dead band. A
+  turn-rate loop on the IMU's yaw would be the next step.
+- **Both wheels now trust both encoders.** One encoder stuck at a constant count makes the average half the true
+  speed for both wheels, where before it misled one wheel's loop.
+- `controller_state`'s feedback for each wheel is now the average. The wheels' own speeds are in
+  `/dynamic_joint_states`.
+
+**Test on the robot (a person; nobody has run it)**
+
+1. On the stand, wheels free, balance mode, recorded (`record:=true`), a hand on the motor supply switch. Hold the body at its
+   balance point.
+2. Push the stick for a small turn, hold 2 s, release. **Good:** the wheels turn opposite ways at a steady speed and come back to
+   the same speed as each other after release. **Abort:** the difference between them keeps growing.
+3. The same while driving slowly forward.
+4. Only then include a turn in a tethered floor test.
 
 ---
 

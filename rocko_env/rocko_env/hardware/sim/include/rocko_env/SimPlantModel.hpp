@@ -21,9 +21,11 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include "rocko_env/ImuFaultTracker.hpp"
+#include "rocko_env/PlantModel.hpp"
 
 namespace rocko_env
 {
@@ -85,8 +87,8 @@ struct SimPlantParams
   double wheel_mass_kg = 0.3;              // [kg] EACH wheel. URDF says "arbitrary"
   double body_mass_kg = 2.0;               // [kg] m_b, everything but the wheels. Invented
   double com_height_m = 0.20;              // [m] l, axle to body centre of mass. Invented
-  double body_height_m = 0.40;             // [m] used only for the body inertia. Invented
-  double body_depth_m = 0.10;              // [m] used only for the body inertia. Invented
+  double body_height_m = 0.40;             // [m] used only for the planar model's body inertia. Invented
+  double body_depth_m = 0.10;              // [m] used only for the planar model's body inertia. Invented
   double gravity_m_s2 = 9.81;              // [m/s^2] standard gravity (not a guess)
   double motor_stall_torque_Nm = 0.774725;  // [N m] each motor, gearbox output, 12 V (7.9 kgf cm)
   double motor_no_load_speed_rad_s = 1150.0 / 60.0 * 2.0 * kPi;  // [rad/s] 1150 RPM = 120.428
@@ -99,7 +101,16 @@ struct SimPlantParams
   double imu_pitch_bias_deg = 0.0;         // [deg] error in "upright = 0"; 0 assumes the robot's
                                            //   pitch_offset_deg makes 0 the balance point
   double fallen_pitch_deg = 60.0;          // [deg] past this the body is "on the floor"; freeze lean
+  // Only physics:=mujoco uses these three (the planar model has no width, no floor and no turning).
+  double wheel_separation_m = 0.388;       // [m] between the wheels' centres, from the CAD (STEP file of
+                                           //   2027-01-01). Tank YAML says 0.32, the URDF 0.1
+  double wheel_width_m = 0.032;            // [m] tyre width, from the CAD
+  double floor_friction = 1.0;             // [-] tyre-to-floor friction coefficient. Invented
   // ================================================================================================
+
+  // ---- Which physics (docs/architecture/mujoco-plant.md) ----
+  std::string physics = "planar";  // "planar": this file. "mujoco": MujocoPlantModel.cpp, 3D
+  std::string world = "flat";      // mujoco only: the scene, hardware/sim/mujoco/<world>.xml
 
   // ---- Conventions and switches: assumptions, not physics (spec §2.4, §3, §4.1) ----
   double pitch_sign = -1.0;    // exported pitch = pitch_sign * lean toward sim-forward. -1: a
@@ -182,6 +193,17 @@ inline const char * invalid_reason(const SimPlantParams & p)
   if (!(p.body_height_m > 0)) {return "body_height_m must be > 0";}
   if (!(p.body_depth_m >= 0)) {return "body_depth_m must be >= 0";}
   if (!(p.battery_voltage_V > 0)) {return "battery_voltage_V must be > 0";}
+  if (p.physics != "planar" && p.physics != "mujoco") {return "physics must be planar or mujoco";}
+  if (p.world.empty() || p.world.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") !=
+    std::string::npos)
+  {
+    return "world must be a scene name: lower-case letters, digits and _ (no path, no .xml)";
+  }
+  if (!(p.wheel_width_m > 0)) {return "wheel_width_m must be > 0";}
+  if (!(p.wheel_separation_m > p.wheel_width_m)) {
+    return "wheel_separation_m must be more than wheel_width_m";
+  }
+  if (!(p.floor_friction > 0)) {return "floor_friction must be > 0";}
   // The delay buffer holds one lean per millisecond; 1 s is far past any real IMU lag and stops a
   // typo like 100000 allocating a huge buffer.
   if (p.imu_delay_max_ms > kMaxImuDelayMs) {return "imu_delay_max_ms must be <= 1000";}
@@ -244,7 +266,7 @@ struct PlantState
   double psi_dot = 0.0;  // [rad/s]
 };
 
-class SimPlantModel
+class SimPlantModel : public PlantModel
 {
 public:
   // The only allocation: the lean history used for the IMU delay, sized imu_delay_max_ms + 1.
@@ -257,7 +279,7 @@ public:
   }
 
   // Back to the start of a scenario (spec §3.6 on_activate). Allocates nothing.
-  void reset()
+  void reset() override
   {
     // reset() is the one place these members get their values: the constructor calls it, and so
     // does SimPlant::on_activate, so they carry no initialisers of their own.
@@ -279,14 +301,14 @@ public:
 
   // What write() does: run each wheel's command [rad/s] through the write-path copy and hold the
   // duty until the next call (a zero-order hold, as softPwm does on the robot).
-  void set_wheel_commands(double left_rad_s, double right_rad_s)
+  void set_wheel_commands(double left_rad_s, double right_rad_s) override
   {
     duty_left_ = write_path_duty(left_rad_s, p_.model_write_quirks);
     duty_right_ = write_path_duty(right_rad_s, p_.model_write_quirks);
   }
 
   // Advance the physics by one sub-step of kSubStepS (spec §3.5, §3.6 read() step 1).
-  void step()
+  void step() override
   {
     if (!impulse_applied_ && p_.impulse_time_s >= 0.0 && time_s_ >= p_.impulse_time_s) {
       state_.psi_dot += deg_to_rad(p_.impulse_angular_velocity_deg_per_s) * p_.pitch_sign;
@@ -325,7 +347,7 @@ public:
   // Call once per read(), after the sub-steps: the encoder node copy (spec §3.7). period_s [s] is the
   // physics time those sub-steps advanced, the sim's counterpart of the real time between two
   // service calls. Both wheels are identical in the sim, so one filter serves both.
-  void update_encoder_outputs(double period_s)
+  void update_encoder_outputs(double period_s) override
   {
     if (!p_.model_encoder_node) {
       left_velocity_m_s_ = p_.encoder_sign * p_.wheel_radius_m * (state_.phi_dot - state_.psi_dot);
@@ -347,7 +369,7 @@ public:
 
   // ---- Outputs, in the units the real hardware exports (spec §3.7) ----
   // Pitch as the IMU would report it [deg]: the lean imu_delay_ms ago, sign and bias applied.
-  double imu_pitch_deg() const
+  double imu_pitch_deg() const override
   {
     const std::size_t n = lean_history_.size();
     const std::size_t delay = static_cast<std::size_t>(p_.imu_delay_ms);
@@ -357,7 +379,7 @@ public:
   // Pitch rate as the gyro would report it [deg/s], same sign as imu_pitch_deg() (finding H-6).
   // The CURRENT lean rate, NOT delayed by imu_delay_ms: the gyro's rate skips the fusion filter that
   // the delay stands in for (spec §3.7). No bias term: a constant angle error has no rate.
-  double imu_pitch_rate_deg_s() const
+  double imu_pitch_rate_deg_s() const override
   {
     return p_.pitch_sign * rad_to_deg(state_.psi_dot);
   }
@@ -366,16 +388,18 @@ public:
   {
     return p_.encoder_sign * p_.wheel_radius_m * (state_.phi - state_.psi);
   }
-  double left_velocity_m_s() const {return left_velocity_m_s_;}
-  double right_velocity_m_s() const {return right_velocity_m_s_;}
+  double left_position_m() const override {return position_m();}   // both wheels are alike here
+  double right_position_m() const override {return position_m();}
+  double left_velocity_m_s() const override {return left_velocity_m_s_;}
+  double right_velocity_m_s() const override {return right_velocity_m_s_;}
 
   // ---- For the plugin's checks and the unit test ----
-  double time_s() const {return time_s_;}
-  bool fallen() const {return fallen_;}
+  double time_s() const override {return time_s_;}
+  bool fallen() const override {return fallen_;}
   const PlantState & state() const {return state_;}
   const DerivedParams & derived() const {return d_;}
   const SimPlantParams & params() const {return p_;}
-  bool state_is_finite() const
+  bool state_is_finite() const override
   {
     return std::isfinite(state_.phi) && std::isfinite(state_.psi) &&
            std::isfinite(state_.phi_dot) && std::isfinite(state_.psi_dot);

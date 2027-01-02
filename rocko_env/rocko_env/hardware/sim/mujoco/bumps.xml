@@ -1,0 +1,12 @@
+<mujoco model="rocko_bumps">
+  <!-- Straight ahead of the robot: a 3 mm cable cover at 0.6 m, a 6 mm door threshold at 1.2 m, then a
+       5 deg ramp from about 2 m. The ramp ENDS at 4 m in a 17 cm drop. A box's pos is its centre and its size is HALF of each side. -->
+  <include file="rocko_robot.xml"/>
+  <worldbody>
+    <geom name="floor" type="plane" size="20 20 0.1" material="floor"/>
+    <geom name="cable_cover" type="box" size="0.02 0.6 0.0015" pos="0.6 0 0.0015" rgba="0.25 0.3 0.35 1"/>
+    <geom name="threshold" type="box" size="0.03 0.6 0.003" pos="1.2 0 0.003" rgba="0.55 0.4 0.25 1"/>
+    <!-- turned 5 deg (0.0873 rad) about y; its centre is low enough that the near edge is under the floor -->
+    <geom name="ramp" type="box" size="1 0.6 0.05" pos="3 0 0.0364" euler="0 -0.0873 0" rgba="0.6 0.65 0.6 1"/>
+  </worldbody>
+</mujoco>

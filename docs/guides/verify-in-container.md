@@ -364,6 +364,9 @@ g++ -std=c++17 -Wall -Wextra -I rocko_env/rocko_env/hardware/sim/include \
 Success: it prints `all SimPlantModel tests passed` and exits 0. It is not a tier and nothing runs it
 automatically.
 
+The 3D physics has its own (needs `ros-jazzy-mujoco-vendor`): `tools/run_mujoco_plant_test.sh`. To run `verify_sim.sh` on
+3D physics, put `SIM_PHYSICS=mujoco` in front of it ([Drive the 3D sim](drive-the-3d-sim.md)).
+
 The safeguards and tank mode's teleop have more host tests of the same kind (no ROS, no container needed;
 from the repo root; not tiers; `tools/run_ladder.sh` runs them all):
 

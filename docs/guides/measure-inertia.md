@@ -132,7 +132,9 @@ the two numbers down and say so.
 
 **Record:** `I_b` [kg·m²] from method A, and from method B. **Where it goes:** the model has no
 inertia parameter, only `body_height_m` and `body_depth_m` of an equivalent box,
-`I_b = m_b (h² + d²) / 12` ([sim-plant.md §4.1](../architecture/sim-plant.md)). The agent will
+`I_b = m_b (h² + d²) / 12` ([sim-plant.md §4.1](../architecture/sim-plant.md)). On 3D physics
+(`physics:=mujoco`) those two do nothing: there it goes into `rocko_robot.xml`
+([mujoco-plant.md](../architecture/mujoco-plant.md#mass-guesses-spread-over-real-shapes)). For the planar model the agent will
 either add a `body_inertia_kg_m2` parameter (a code change that touches the xacro, the header and
 the launch file together) or pick an equivalent `body_height_m` and say it is not a real
 dimension. That is the agent's choice, written in the journal.

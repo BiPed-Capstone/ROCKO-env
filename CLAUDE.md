@@ -228,6 +228,7 @@ balance loop, which reads as bad gains and wastes tuning days.
 - `rocko_env/rocko_env/hardware/motors/Motor12VoltQuadEncoder.cpp` + `wheel.hpp` + `WheelEncoder.hpp`
 - `rocko_env/rocko_env/hardware/sensors/bno055/BNO055.cpp` + its headers (`ImuFaultTracker.hpp`, `ImuSnapshotCheck.hpp`, `Bno055UartProtocol.hpp`)
 - `rocko_env/rocko_env/controllers/add_feedforward/AddFeedforwardController.cpp` + its headers (`TipoverLatch.hpp`, `FeedforwardTimeout.hpp`, `ZeroCommands.hpp`)
+- `rocko_env/rocko_env/controllers/average_speed_pid/AverageSpeedPidController.cpp` + its header
 - `rocko_env/rocko_env/bringup/config/*.yaml` (update_rate, gains, interface wiring)
 
 **`Motor12VoltQuadEncoder.cpp` is not compiled in the container**, so a green Tier 1 says nothing

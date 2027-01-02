@@ -31,7 +31,7 @@ commanded velocity (from the gamepad, via DiffDriveController.py)
         v
 ┌──────────────────────────────────────────────────────────────┐
 │ velocity_pid_controller                 OUTER, slow          │
-│   measures: wheel velocity (from the encoders)               │
+│   measures: AVERAGE wheel velocity (from the encoders)       │
 │   asks:     "am I going the speed I was told?"               │
 │   outputs:  a TARGET PITCH ANGLE                             │
 └──────────────────────────────┬───────────────────────────────┘
@@ -56,6 +56,18 @@ commanded velocity (from the gamepad, via DiffDriveController.py)
 Read the `command_interface` lines in `rocko_controllers.yaml` and you can see the inversion
 directly: `velocity_pid_controller` has `command_interface: pitch`, while `pitch_pid_controller` has
 `command_interface: velocity`. Each loop commands the *other* quantity.
+
+### Why the average of the two wheels
+
+Each wheel has its own pair of PIDs, but both velocity PIDs read the *average* wheel speed, which is how fast the robot
+moves forward. The outer loop corrects "too fast" by making the wheels go even faster for a moment, so that the robot leans
+back. That works when both wheels do it together. If each PID saw only its own wheel, the faster wheel would be told to
+go faster still, the other one slower, and nothing would lean: the robot would spin up (finding
+[H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)).
+
+`AverageSpeedPidController` does this: it is the stock `pid_controller` with its measurement replaced. Turning therefore
+bypasses both loops. `DiffDriveController.py` adds it as feedforward, plus on one wheel and minus on the other, and nothing
+checks that the robot really turned by that much.
 
 ## Why nested, and why this order
 

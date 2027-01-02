@@ -266,7 +266,7 @@ axle" (sim-plant.md §2.1). `imu_pitch_bias_deg` is 0 in the sim.
 | `wheel_mass_kg` (each) | 0.3 | kg | URDF value marked "arbitrary" |
 | `body_mass_kg` | 2.0 | kg | **Invented** from a guessed parts list |
 | `com_height_m` | 0.20 | m | **Invented** |
-| `body_height_m`, `body_depth_m` | 0.40, 0.10 | m | **Invented**; used only for the body inertia (uniform box, 0.02833 kg·m²) |
+| `body_height_m`, `body_depth_m` | 0.40, 0.10 | m | **Invented**; used only for the planar model's body inertia (uniform box, 0.02833 kg·m²); 3D physics takes it [from the CAD](mujoco-plant.md#mass-guesses-spread-over-real-shapes) |
 | wheel inertia | 1.08e-3 (both) | kg·m² | Derived: solid discs |
 | `motor_stall_torque_Nm` | 0.774725 (each, gearbox output, 12 V) | N·m | **Inferred** from a datasheet recalled from memory for a motor the repo never names |
 | `motor_no_load_speed_rad_s` | 120.43 | rad/s | 1150 RPM from a code comment |

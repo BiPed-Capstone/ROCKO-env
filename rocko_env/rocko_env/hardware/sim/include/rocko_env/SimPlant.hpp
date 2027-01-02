@@ -10,6 +10,10 @@
 #include "hardware_interface/system_interface.hpp"
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "rclcpp/macros.hpp"
+#include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/empty.hpp"
+#include "std_msgs/msg/float64_multi_array.hpp"
+#include "std_msgs/msg/string.hpp"
 
 #include "rocko_env/SimPlantModel.hpp"
 
@@ -20,7 +24,8 @@ namespace rocko_env
 // interfaces they do, so the real controllers load against it unchanged:
 //   left_wheel_joint, right_wheel_joint: command velocity [rad/s]; states position [m],
 //   velocity [m/s], yaw [deg], pitch [deg], roll [deg], pitch_rate [deg/s].
-// The physics is in SimPlantModel.hpp. Every physical number is an ESTIMATE, NOT MEASURED.
+// The physics is in SimPlantModel.hpp (planar, the default) or, with physics:=mujoco,
+// MujocoPlantModel.cpp (3D; docs/architecture/mujoco-plant.md). Every physical number is an ESTIMATE, NOT MEASURED.
 //
 // "Released": the simulated robot is held still at its starting lean until the controllers have
 // written a finite command to both wheels, like a person holding it until the controllers are
@@ -58,24 +63,43 @@ private:
   static constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
   sim::SimPlantParams params_;              // filled from the xacro's <param> tags in on_init
-  std::unique_ptr<sim::SimPlantModel> model_;  // created in on_init: the only allocation
+  std::unique_ptr<sim::PlantModel> model_;  // the physics, created in on_init
   sim::SimImuOutput imu_;                   // the C-2 rule for a failed IMU read
 
   // The values the interfaces point at. Commands start NaN = "no controller has written yet".
   double left_command_rad_s_ = kNaN;
   double right_command_rad_s_ = kNaN;
-  double position_m_ = 0.0;         // [m] both joints, as on the robot (left encoder on both)
+  double left_position_m_ = 0.0;    // [m] each wheel's own encoder, as on the robot
+  double right_position_m_ = 0.0;
   double left_velocity_m_s_ = 0.0;  // [m/s]
   double right_velocity_m_s_ = 0.0;
   double pitch_deg_ = kNaN;         // [deg] both joints, as on the robot (one IMU)
   double pitch_rate_deg_s_ = kNaN;  // [deg/s] both joints; the CURRENT rate, no IMU delay (H-6)
-  double yaw_deg_ = 0.0;            // [deg] always 0: the planar model has no yaw
-  double roll_deg_ = 0.0;           // [deg] always 0: the planar model has no roll
+  double yaw_deg_ = 0.0;            // [deg] always 0 in the planar model; no controller reads it
+  double roll_deg_ = 0.0;           // [deg] the same
 
   double unintegrated_s_ = 0.0;  // [s] control time not yet turned into 1 ms physics steps (in [-1 ns, 1 ms))
   bool released_ = false;  // false: physics frozen (the hold above); set in write()
   bool fallen_reported_ = false;
   unsigned long clamped_reads_ = 0;  // read()s whose period needed more than kMaxSubStepsPerRead
+
+  // What sim/mujoco_viewer.py draws (physics:=mujoco only). Publishing here, in the control cycle,
+  // is fine for a simulator; the real hardware plugins must not do it (CLAUDE.md §6).
+  void start_viewer_topics();
+  void publish_viewer_pose();
+
+  // Back to the start, standing and held. At activation, and when someone publishes on sim/restart.
+  void start_over();
+  bool restart_requested();
+  // [s] after a restart the robot is held this long, so that the viewer can re-arm the tipover cutoff and the drive
+  // command can time out (0.2 s) before it has to balance again.
+  static constexpr double kRestartHoldS = 0.5;
+  double hold_left_s_ = 0.0;
+  rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr restart_subscription_;
+  rclcpp::Node::SharedPtr viewer_node_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr scene_publisher_;
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr pose_publisher_;
+  std_msgs::msg::Float64MultiArray pose_message_;
 };
 
 }  // namespace rocko_env

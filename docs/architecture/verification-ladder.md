@@ -312,6 +312,21 @@ check prints `ok` or `FAIL`). It is **not a tier** and **no script runs it**, so
 checks that the model computes what its specification says, with the estimated parameters. It cannot
 check that the specification matches the robot.
 
+### The 3D physics: `SIM_PHYSICS=mujoco` (Tier 3) and its host test (not a tier)
+
+Since 2027-01-01 `SIM_PHYSICS=mujoco ./verify_sim.sh` (and `... scenarios`) runs the same Tier 3 checks, with the same
+thresholds, on MuJoCo's 3D physics instead of the planar model. Needs `ros-jazzy-mujoco-vendor`. It proves no more about
+the robot than the planar run does. Only here, `scenarios` also has **T**: turn on the spot for 3 s, then stop
+([H-14](../claude-analysis/balance-loop-findings.md)). It was made red by putting the stock `pid_controller` back
+(H-14 has the numbers). Its limits are at the top of `verify_sim.sh`.
+
+`tools/run_mujoco_plant_test.sh` compares the 3D model with the planar one and checks turning, slip, landing and the CAD's shapes and inertia. Exit 0
+passes, 1 fails, 2 means no MuJoCo here. It was made red five ways (wheels swapped, belt ratio left out, friction ignored,
+no IMU delay, centre-of-mass height ignored: [journal](../journal/2027-01-01-mujoco-3d-sim.md)), and two more for the CAD parts
+([journal](../journal/2027-01-01-mujoco-cad-shapes.md)). What the model is:
+[mujoco-plant.md](mujoco-plant.md). Known red since 2027-01-01: `S1` on
+3D physics ([why](mujoco-plant.md#what-was-checked)).
+
 ### The host tests of the stage 4 safeguards (not tiers)
 
 Six more tests need no ROS and run on the laptop or in the container, from the repo root. Each

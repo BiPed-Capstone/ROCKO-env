@@ -92,7 +92,7 @@
 #
 # THE BALANCE SCENARIOS (bootstrap-sim step 7) are a SEPARATE MODE, never part of the default run:
 #   docker compose -f docker/compose.yml exec -T ros2 /ros2_ws/src/ROCKO-env/verify_sim.sh scenarios
-#   ... verify_sim.sh scenarios U S2b      (only some, any of U I V K S2b AB)
+#   ... verify_sim.sh scenarios U S2b      (only some, any of U I V K S2b AB, and T in 3D)
 # The default run above checks plumbing and safeguards and must stay green; the scenarios ask whether
 # the controllers HOLD the simulated robot, which with the current gains they do not. Kept apart so a
 # red scenario never hides a red plumbing check, and a green plumbing run never claims balance.
@@ -107,6 +107,10 @@
 #        within V_RISE_S, overshoots by at most V_OVERSHOOT_PCT, and |pitch| stays under V_PITCH_DEG.
 #   K    a full stick: V again with a step of K_STEP_M_S, five times V's. Finding H-13: sent as a
 #        bare step it leans the model 21 deg, so K checks the command ramp. Same limits as V except the rise time (K_RISE_S).
+#   T    turn on the spot and stop (finding H-14). Only with SIM_PHYSICS=mujoco: the planar model has no
+#        turning. A fake gamepad sends angular.z = T_TURN for T_TURN_S, then 0. PASS if the robot turns
+#        left at least T_MIN_YAW_DEG, never faster than T_MAX_YAW_RATE_DEG_S, has stopped turning
+#        T_STOP_WITHIN_S after the command ends, and |pitch| stays under V_PITCH_DEG.
 #   S2b  the verifier's own check: U again with pitch_sign:=+1 (the pitch loop's sign flipped). U must
 #        FAIL, and for the right reason: the wiring is up and |pitch| reaches TIPOVER_DEG within
 #        S2B_FALL_S of release. S2b is "ok" only then.
@@ -117,8 +121,8 @@
 #        outer loop is positive feedback at DC for any positive velocity gains with this encoder). "ok" if it falls no
 #        sooner than AB_MIN_FALL_S; the time to fall is printed. A run that does NOT fall is a FAIL:
 #        the signs or the gains changed, and finding H-12's docs must be revisited.
-# U, I, V, K and S2b run with encoder_sign:=SCENARIO_ENCODER_SIGN, the MEASURED sign (see its comment).
-# Scenarios exit status: 0 only if U, I, V and K pass AND S2b and AB are ok; 1 if any is not; 2 if a run
+# U, I, V, K, T and S2b run with encoder_sign:=SCENARIO_ENCODER_SIGN, the MEASURED sign (see its comment).
+# Scenarios exit status: 0 only if U, I, V, K (and T, when it runs) pass AND S2b and AB are ok; 1 if any is not; 2 if a run
 # could not be judged and nothing failed. While SCENARIOS_EXPECTED_RED=1 a failing U, I or V is
 # printed "FAIL (expected until the sim gains are tuned)", but it still counts: the exit status is 1.
 # Two environment variables, both empty by default and read only in scenarios mode, exist for the
@@ -128,11 +132,21 @@
 #        an override cannot change a scenario's own settings (encoder_sign, initial_pitch_deg, ...).
 #   SCENARIO_METRICS_DIR=<dir>  each scenario's metrics.json is copied there as <name>.json.
 #
+# SIM_PHYSICS=mujoco runs any of the checks and scenarios above on the 3D physics instead of the planar
+# model (docs/architecture/mujoco-plant.md). Same thresholds. Default: planar.
+#
 # No `set -e`: grep and timeout are EXPECTED to "fail" while we wait for things to come up.
 set -uo pipefail
 
 ALL_CHECKS="S1 S2a H4 C3 C2 H6 FF"
-ALL_SCENARIOS="U I V K S2b AB"
+ALL_SCENARIOS="U I V K S2b AB"  # and T with SIM_PHYSICS=mujoco, added below
+# Read first, because scenario T exists only in 3D: the planar model cannot turn.
+SIM_PHYSICS="${SIM_PHYSICS:-planar}"
+case "$SIM_PHYSICS" in
+  planar) ;;
+  mujoco) ALL_SCENARIOS="$ALL_SCENARIOS T" ;;
+  *) echo "ERROR: SIM_PHYSICS='$SIM_PHYSICS' is not planar or mujoco" >&2; exit 2 ;;
+esac
 mode=checks
 known="$ALL_CHECKS"
 if [ "${1:-}" = scenarios ]; then
@@ -308,7 +322,7 @@ V_OVERSHOOT_PCT=30     # [% of the step] peak measured velocity at most 1.3 x th
 V_PITCH_DEG=10.0       # [deg] a 0.1 m/s step needs a lean of well under a degree in steady state; 10
                        #   deg is far below the 35 deg trip and equals the re-arm band (H-4)
 # --- shared by the scenarios that drive through the teleop path (V, K) ---
-STEP_WATCHDOG_S=1.0    # [s] the teleop watchdog's timeout for the launches of V and K only (the
+STEP_WATCHDOG_S=1.0    # [s] the teleop watchdog's timeout for the launches of V, K and T only (the
                        #   robot's is 0.2 s). These scenarios judge how the cascade follows a HELD
                        #   command; check C3 owns the watchdog. In the container the fake gamepad or
                        #   the node stalls ~0.3 s in about one run in three, the 0.2 s watchdog fires,
@@ -327,6 +341,17 @@ K_RISE_S=5.0           # [s after the step] to reach 90 % of K_STEP_M_S. Longer 
 # K_MAX_LINEAR_ACCEL_M_S2 [m/s^2]: optional, from the ENVIRONMENT, not set here. Overrides the command
                        #   ramp for K's launch only; unset = the launch default. 1000 = ramp
                        #   effectively off, which must make K fail
+# --- T. Set before the first run with the fix ---
+T_TURN=0.2             # angular.z. DiffDriveController uses it as each wheel's speed difference from the
+                       #   middle [m/s]; on wheels 0.388 m apart that asks for 1.03 rad/s = 59 deg/s
+T_TURN_S=3.0           # [s] so 177 deg is asked for
+T_MIN_YAW_DEG=60       # [deg] a third of that: nothing closes a loop on turning, and the motors deliver
+                       #   only part of a commanded speed
+T_MAX_YAW_RATE_DEG_S=90  # [deg/s] 1.5 times what is asked for. The runaway reached about 1000
+T_STOP_WITHIN_S=1.0    # [s after the command ends]
+T_STOPPED_DEG_S=2.0    # [deg/s] slower than this counts as stopped
+T_AFTER_S=5.0          # [s] watched after the command ends: the runaway took about 1 s to show with the
+                       #   sim's gains and about 3 s with the robot's
 S2B_FALL_S=1.0         # [s] with the pitch loop's sign flipped the linear model diverges at ~20 /s
                        #   (1.218 per cycle, sim-plant.md §7.2): 2 -> 35 deg in ~0.2 s. 1.0 s is
                        #   generous and far below AB_MIN_FALL_S, so a slow drift cannot pass for it
@@ -489,7 +514,7 @@ new_run() { label="$1"; dir="$out/$label"; mkdir -p "$dir"; }
 # launch <launch args...>: announce the run and start rocko_sim.launch.py.
 # SIM_PLANT_OVERRIDES (scenarios mode only, checked above) come after the run's own arguments.
 launch() {
-  local args=("$@" ${overrides[@]+"${overrides[@]}"})
+  local args=("$@" physics:="$SIM_PHYSICS" ${overrides[@]+"${overrides[@]}"})
   echo "=== $label: rocko_sim.launch.py ${args[*]}"
   start_group "$dir/launch.log" ros2 launch rocko_env rocko_sim.launch.py "${args[@]}"
 }
@@ -1088,6 +1113,24 @@ scenario_as_built() {
   end_run
 }
 
+scenario_turn() {
+  new_run "T-turn"
+  start_check turn --launch-log "$dir/launch.log" --tipover-deg "$TIPOVER_SCENARIO_DEG" \
+    --turn "$T_TURN" --before-s "$V_BEFORE_S" --turn-s "$T_TURN_S" --after-s "$T_AFTER_S" \
+    --min-yaw-deg "$T_MIN_YAW_DEG" --max-yaw-rate-deg-s "$T_MAX_YAW_RATE_DEG_S" \
+    --stop-within-s "$T_STOP_WITHIN_S" --stopped-deg-s "$T_STOPPED_DEG_S" --max-pitch-deg "$V_PITCH_DEG"
+  local pid="$check_pid"
+  launch teleop:=true encoder_sign:="$SCENARIO_ENCODER_SIGN" command_timeout_s:="$STEP_WATCHDOG_S"
+  wait_for_wiring
+  wait "$pid"; local status=$?
+  sed 's/^/    /' "$dir/check.log"
+  note_tipover
+  local failures=(); scenario_launch_problems
+  if [ ${#failures[@]} -ne 0 ]; then scenario_report T "COULD NOT JUDGE" "${failures[*]}"
+  else scenario_report T "$(verdict_of "$status")" "$(scenario_reason)"; fi
+  end_run
+}
+
 # verdict_of <check exit status>: the word scenario_report takes.
 verdict_of() { case "$1" in 0) echo PASS ;; 1) echo FAIL ;; *) echo "COULD NOT JUDGE" ;; esac; }
 
@@ -1101,6 +1144,7 @@ if [ "$mode" = scenarios ]; then
   wants K && scenario_key_press
   wants S2b && scenario_s2b
   wants AB && scenario_as_built
+  wants T && scenario_turn
   echo "--- scenario results (encoder_sign:=$SCENARIO_ENCODER_SIGN, measured, for U, I, V, K, S2b; AB uses $AB_ENCODER_SIGN = the unflipped gains):"
   echo "  (ok = the check behaved as designed: S2b ok means U failed for the right reason; AB ok means the robot fell slowly as H-12 predicts)"
   if [ "$SCENARIOS_EXPECTED_RED" -eq 1 ]; then

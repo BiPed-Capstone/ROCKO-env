@@ -1,5 +1,6 @@
 // SimPlant: ROCKO's physics simulation as a ros2_control hardware plugin (Tier 3).
-// Specification: docs/architecture/sim-plant.md. Physics: include/rocko_env/SimPlantModel.hpp.
+// Specification: docs/architecture/sim-plant.md. Physics: include/rocko_env/SimPlantModel.hpp, or
+// MujocoPlantModel.cpp with physics:=mujoco (docs/architecture/mujoco-plant.md).
 // Every physical parameter is an ESTIMATE, NOT MEASURED; gains that work here are candidates only.
 
 #include "rocko_env/SimPlant.hpp"
@@ -9,13 +10,19 @@
 #include <cstddef>
 #include <exception>
 #include <iterator>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
 
+#include "ament_index_cpp/get_package_share_directory.hpp"
 #include "hardware_interface/lexical_casts.hpp"
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "rclcpp/rclcpp.hpp"
+
+#ifdef ROCKO_HAS_MUJOCO  // set by CMakeLists.txt when MuJoCo is installed
+#include "rocko_env/MujocoPlantModel.hpp"
+#endif
 
 namespace rocko_env
 {
@@ -119,6 +126,9 @@ bool read_parameters(
     {"motor_rated_voltage_V", &params.motor_rated_voltage_V},
     {"imu_pitch_bias_deg", &params.imu_pitch_bias_deg},
     {"fallen_pitch_deg", &params.fallen_pitch_deg},
+    {"wheel_separation_m", &params.wheel_separation_m},
+    {"wheel_width_m", &params.wheel_width_m},
+    {"floor_friction", &params.floor_friction},
     {"pitch_sign", &params.pitch_sign},
     {"encoder_sign", &params.encoder_sign},
     {"initial_pitch_deg", &params.initial_pitch_deg},
@@ -137,6 +147,12 @@ bool read_parameters(
     {"model_write_quirks", &params.model_write_quirks},
     {"model_encoder_node", &params.model_encoder_node},
     {"disable_torque", &params.disable_torque},
+  };
+
+  struct StringParam {const char * name; std::string * value;};
+  const StringParam strings[] = {
+    {"physics", &params.physics},
+    {"world", &params.world},
   };
 
   const auto & given = info.hardware_parameters;
@@ -175,6 +191,10 @@ bool read_parameters(
       return false;
     }
   }
+  for (const auto & p : strings) {
+    if (is_missing(p.name)) {return false;}
+    *p.value = given.at(p.name);  // invalid_reason() below checks it
+  }
   for (const auto & [name, value] : given) {
     if (!known.count(name)) {
       RCLCPP_FATAL(logger, "SimPlant has no parameter '%s' (a typo?).", name.c_str());
@@ -187,6 +207,27 @@ bool read_parameters(
   }
   return true;
 }
+
+// The physics that `params.physics` names, or nullptr (after logging why) if it cannot be made.
+std::unique_ptr<sim::PlantModel> make_model(
+  const sim::SimPlantParams & params, const rclcpp::Logger & logger)
+{
+  if (params.physics == "planar") {
+    return std::make_unique<sim::SimPlantModel>(params);
+  }
+#ifdef ROCKO_HAS_MUJOCO
+  try {
+    return std::make_unique<sim::MujocoPlantModel>(
+      params, ament_index_cpp::get_package_share_directory("rocko_env") + "/mujoco");
+  } catch (const std::exception & e) {
+    RCLCPP_FATAL(logger, "SimPlant: the MuJoCo model did not start: %s", e.what());
+  }
+#else
+  RCLCPP_FATAL(logger, "SimPlant: physics:=mujoco, but this build has no MuJoCo. Install "
+    "ros-jazzy-mujoco-vendor and build again, or use physics:=planar.");
+#endif
+  return nullptr;
+}
 }  // namespace
 
 hardware_interface::CallbackReturn SimPlant::on_init(const hardware_interface::HardwareInfo & info)
@@ -197,11 +238,16 @@ hardware_interface::CallbackReturn SimPlant::on_init(const hardware_interface::H
     return hardware_interface::CallbackReturn::ERROR;
   }
 
-  model_ = std::make_unique<sim::SimPlantModel>(params_);
+  model_ = make_model(params_, get_logger());
+  if (!model_) {
+    return hardware_interface::CallbackReturn::ERROR;
+  }
+  start_viewer_topics();
   RCLCPP_WARN(
     get_logger(), "SIMULATED ROBOT (SimPlant): a model with ESTIMATED, unmeasured parameters. "
-    "Nothing here says how the real robot behaves. pitch_sign=%+.0f encoder_sign=%+.0f "
-    "imu_delay_ms=%d initial_pitch_deg=%.2f disable_torque=%s", params_.pitch_sign,
+    "Nothing here says how the real robot behaves. physics=%s world=%s pitch_sign=%+.0f encoder_sign=%+.0f "
+    "imu_delay_ms=%d initial_pitch_deg=%.2f disable_torque=%s", params_.physics.c_str(),
+    params_.physics == "mujoco" ? params_.world.c_str() : "none", params_.pitch_sign,
     params_.encoder_sign, params_.imu_delay_ms, params_.initial_pitch_deg,
     params_.disable_torque ? "true" : "false");
   return hardware_interface::CallbackReturn::SUCCESS;
@@ -209,12 +255,12 @@ hardware_interface::CallbackReturn SimPlant::on_init(const hardware_interface::H
 
 std::vector<hardware_interface::StateInterface> SimPlant::export_state_interfaces()
 {
-  // Order and names as in the xacro. One position and one pitch value feed both joints: both wheels
-  // are alike in the sim (the real robot reads each wheel's own encoder), and there is one IMU.
+  // Order and names as in the xacro. One pitch value feeds both joints: there is one IMU.
   std::vector<hardware_interface::StateInterface> states;
+  double * position[] = {&left_position_m_, &right_position_m_};
   double * velocity[] = {&left_velocity_m_s_, &right_velocity_m_s_};
   for (std::size_t j = 0; j < std::size(kJointNames); ++j) {
-    states.emplace_back(kJointNames[j], hardware_interface::HW_IF_POSITION, &position_m_);
+    states.emplace_back(kJointNames[j], hardware_interface::HW_IF_POSITION, position[j]);
     states.emplace_back(kJointNames[j], hardware_interface::HW_IF_VELOCITY, velocity[j]);
     states.emplace_back(kJointNames[j], "yaw", &yaw_deg_);
     states.emplace_back(kJointNames[j], "pitch", &pitch_deg_);
@@ -235,17 +281,32 @@ std::vector<hardware_interface::CommandInterface> SimPlant::export_command_inter
 hardware_interface::CallbackReturn SimPlant::on_activate(const rclcpp_lifecycle::State &)
 {
   // A fresh start of the scenario (spec §3.6). Nothing here allocates.
-  model_->reset();
-  imu_.reset();
+  start_over();
   left_command_rad_s_ = kNaN;
   right_command_rad_s_ = kNaN;
+  hold_left_s_ = 0.0;
+  clamped_reads_ = 0;
+  return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+void SimPlant::start_over()
+{
+  model_->reset();
+  imu_.reset();
   pitch_deg_ = imu_.pitch_deg();  // NaN until the first read
   pitch_rate_deg_s_ = imu_.pitch_rate_deg_s();  // NaN until the first read
   released_ = false;
   unintegrated_s_ = 0.0;
   fallen_reported_ = false;
-  clamped_reads_ = 0;
-  return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+bool SimPlant::restart_requested()
+{
+  if (!restart_subscription_) {return false;}  // the planar model has no viewer
+  // Asked for here, in the control cycle, so nothing else touches the model at the same time.
+  std_msgs::msg::Empty message;
+  rclcpp::MessageInfo info;
+  return restart_subscription_->take(message, info);
 }
 
 hardware_interface::CallbackReturn SimPlant::on_deactivate(const rclcpp_lifecycle::State &)
@@ -260,6 +321,14 @@ hardware_interface::CallbackReturn SimPlant::on_deactivate(const rclcpp_lifecycl
 hardware_interface::return_type SimPlant::read(
   const rclcpp::Time &, const rclcpp::Duration & period)
 {
+  if (restart_requested()) {
+    start_over();
+    hold_left_s_ = kRestartHoldS;
+    RCLCPP_INFO(get_logger(), "SimPlant: restart asked for; the simulated robot is back at the start.");
+  } else {
+    hold_left_s_ = std::max(hold_left_s_ - std::max(period.seconds(), 0.0), 0.0);
+  }
+
   // Advance the physics by this cycle's period, in 1 ms sub-steps, so the physics clock and the
   // controllers' dt agree. Nothing moves before release (see SimPlant.hpp). A period that is not a
   // whole number of sub-steps leaves a remainder, carried to the next read() so no time is lost.
@@ -291,14 +360,18 @@ hardware_interface::return_type SimPlant::read(
   }
 
   model_->update_encoder_outputs(advanced_s);
-  position_m_ = model_->position_m();
+  left_position_m_ = model_->left_position_m();
+  right_position_m_ = model_->right_position_m();
   left_velocity_m_s_ = model_->left_velocity_m_s();
   right_velocity_m_s_ = model_->right_velocity_m_s();
+  yaw_deg_ = model_->yaw_deg();
+  roll_deg_ = model_->roll_deg();
+  publish_viewer_pose();
 
   if (model_->fallen() && !fallen_reported_) {
     fallen_reported_ = true;  // logged once, not per cycle
     RCLCPP_WARN(get_logger(), "SimPlant: the simulated body passed %.0f deg at sim time %.3f s and "
-      "is now lying on the floor (lean frozen).", params_.fallen_pitch_deg, model_->time_s());
+      "has fallen over.", params_.fallen_pitch_deg, model_->time_s());
   }
 
   // The IMU (spec §5). An injected outage is a failed read: keep the last good pitch, count it,
@@ -327,7 +400,7 @@ hardware_interface::return_type SimPlant::read(
   }
 
   // A state that is not a number means the model blew up: say so rather than export it.
-  if (!model_->state_is_finite() || !std::isfinite(position_m_) ||
+  if (!model_->state_is_finite() || !std::isfinite(left_position_m_) || !std::isfinite(right_position_m_) ||
     !std::isfinite(left_velocity_m_s_) || !std::isfinite(right_velocity_m_s_))
   {
     RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
@@ -337,13 +410,37 @@ hardware_interface::return_type SimPlant::read(
   return hardware_interface::return_type::OK;
 }
 
+void SimPlant::start_viewer_topics()
+{
+  const std::string scene = model_->scene_xml();
+  if (scene.empty()) {return;}  // the planar model has nothing to draw
+  viewer_node_ = std::make_shared<rclcpp::Node>("sim_scene");
+  // transient_local: a viewer started later still gets the one scene message.
+  scene_publisher_ = viewer_node_->create_publisher<std_msgs::msg::String>(
+    "sim/scene_xml", rclcpp::QoS(1).transient_local());
+  pose_publisher_ = viewer_node_->create_publisher<std_msgs::msg::Float64MultiArray>(
+    "sim/scene_pose", rclcpp::QoS(1).best_effort());
+  restart_subscription_ = viewer_node_->create_subscription<std_msgs::msg::Empty>(
+    "sim/restart", rclcpp::QoS(1), [](const std_msgs::msg::Empty &) {});  // read by restart_requested()
+  std_msgs::msg::String message;
+  message.data = scene;
+  scene_publisher_->publish(message);
+}
+
+void SimPlant::publish_viewer_pose()
+{
+  if (!pose_publisher_) {return;}
+  model_->copy_scene_pose(pose_message_.data);
+  pose_publisher_->publish(pose_message_);
+}
+
 hardware_interface::return_type SimPlant::write(const rclcpp::Time &, const rclcpp::Duration &)
 {
   // Release (why: SimPlant.hpp). controller_manager activates this hardware seconds before the
   // controllers are spawned; without the hold the robot would be on the floor before the cascade
   // started. Once both wheels get a finite command, physics starts at the next read(). Before that
   // a command is NaN, which the write-path copy turns into 0 % duty anyway.
-  if (!released_ && std::isfinite(left_command_rad_s_) && std::isfinite(right_command_rad_s_)) {
+  if (!released_ && hold_left_s_ <= 0.0 && std::isfinite(left_command_rad_s_) && std::isfinite(right_command_rad_s_)) {
     released_ = true;  // logged once, not per cycle
     RCLCPP_INFO(get_logger(), "SimPlant: controllers are commanding both wheels; releasing the "
       "simulated robot (sim time starts now).");

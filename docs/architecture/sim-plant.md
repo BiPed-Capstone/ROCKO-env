@@ -57,6 +57,8 @@ since (the Python nodes, YAML and xacro); they will drift when those files chang
 > - **Gains found against it are candidates, not results.** A gain set that holds the simulated robot
 >   up says nothing about the real one. Promoting a gain to the robot is a proposal and a tethered test
 >   by a human ([`tune-gains`](../../.claude/skills/tune-gains/SKILL.md)).
+> - **This page is the planar physics, the default.** Since 2027-01-01 `physics:=mujoco` swaps in a 3D model with
+>   turning, grip and a floor: [mujoco-plant.md](mujoco-plant.md).
 > - **It is not** Gazebo, not a contact simulation, and not a model of turning (yaw), of the floor, or
 >   of anything in §6.
 > - Its most useful job is the one finding M-4 names: exercise the **real** control stack (units, signs,
@@ -105,7 +107,8 @@ meaning, or it tests a different robot.
 
 ### 2.2 What each PID consumes and produces
 
-Both loops are `pid_controller/PidController` from `ros2_controllers` (version: the
+Since 2027-01-01 the velocity loop is `AverageSpeedPidController`: the stock controller below, fed the average wheel speed
+([H-14](../claude-analysis/balance-loop-findings.md)). Both loops are `pid_controller/PidController` from `ros2_controllers` (version: the
 [ladder](verification-ladder.md)). Per that package's implementation (upstream, not re-read for this
 page), each cycle it computes `error = reference − state` and
 `output = p·error + (integral term) + d·(error − previous error)/dt`. The derivative is of the

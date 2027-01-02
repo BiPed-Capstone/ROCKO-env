@@ -42,7 +42,9 @@ pitch_pid_controller:
 
 velocity_pid_controller:
   ros__parameters:
-    type: pid_controller/PidController
+    # pid_controller/PidController, but both wheels' PIDs read the AVERAGE wheel speed (finding H-14): with its own
+    # speed each, a small difference between the wheels grew into a spin.
+    type: rocko_env/AverageSpeedPidController
     dof_names:
       - pitch_pid_controller/left_wheel_joint
       - pitch_pid_controller/right_wheel_joint
