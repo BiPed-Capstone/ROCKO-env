@@ -35,7 +35,7 @@ Success: a window shows the robot standing still. Click it, hold the up arrow, a
 
 | Hold | Does |
 | --- | --- |
-| up / down | forward / back, faster the longer you hold, up to 0.5 m/s |
+| up / down | forward / back, faster the longer you hold, up to 2 m/s (viewer option `--max-speed 1.0` changes it; the real gamepad stops at 0.5) |
 | left / right | turn. Nothing corrects the turn, so the robot turns about a third less than asked ([H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)) |
 
 Letting go, or clicking another window, sets the command to zero; the robot then slows at 0.35 m/s². The lower left corner shows
@@ -67,9 +67,13 @@ a second (the monitor's limit), against 27 to 39 for the viewer inside WSL, wher
 | Add | For |
 | --- | --- |
 | `world:=bumps` | a 3 mm cable cover, a 6 mm threshold, a 5 deg ramp |
+| `world:=terrain` | a 31 m course straight ahead: bumps of 5 to 20 mm, a washboard, bumps under one wheel, a ramp, hills. Higher hills to the left, cobbles to the right |
 | `body_mass_kg:=4.5 com_height_m:=0.275` | a body like the CAD's |
 | `floor_friction:=0.3` | a slippery floor |
 | `impulse_time_s:=5.0 impulse_angular_velocity_deg_per_s:=100` | a push |
+
+**How fast over the terrain?** With the CAD-like body, driven straight by a script (one run each, 2027-01-02): it finished the course
+at 0.5 and 1.0 m/s, and fell on the 15 mm bump at 1.5 m/s and the 10 mm bump at 2 m/s. After a fall, restart the launch and the viewer.
 
 All of them: `ros2 launch rocko_env rocko_sim.launch.py --show-args`.
 

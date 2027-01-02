@@ -8,9 +8,8 @@ On Windows with the simulation in WSL, run this same file with Windows' Python: 
 there (docs/guides/drive-the-3d-sim.md).
 
 Click the window, then hold:  up/down arrow = forward/back   left/right arrow = turn
-The longer you hold, the faster it gets, up to the gamepad's limits (each on its own: the gamepad
-also slows both when you drive and turn at once). Let go and the command is zero at once;
-the robot then slows down at DiffDriveController's own rate.
+The longer you hold, the faster it gets, up to 2 m/s (change it with --max-speed). Let go and the command is
+zero at once; the robot then slows down at DiffDriveController's own rate: 7 m from 2 m/s.
 
 The drive command goes where the gamepad's would (diffbot_base_controller/cmd_vel), so the ramp, the
 watchdog and the whole cascade are in the loop. This window only draws: the physics runs in the
@@ -30,8 +29,9 @@ import time
 
 from viewer_link import PipeLink, RosLink
 
-# How a held arrow key builds up, per second, and its limit. The limits are the gamepad's (BalanceTeleop.py).
-SPEED_PER_S, MAX_SPEED_M_S = 0.35, 0.5   # [m/s]; DiffDriveController's own ramp is 0.35 m/s^2 too
+# How a held arrow key builds up, per second, and its limit. The speed limit is for the simulation only: the real
+# robot is driven by the gamepad, which stops at 0.5 m/s by default (BalanceTeleop.py). The turn limit is the gamepad's.
+SPEED_PER_S, MAX_SPEED_M_S = 0.35, 2.0   # [m/s]; DiffDriveController's own ramp is 0.35 m/s^2 too
 TURN_PER_S, MAX_TURN = 0.35, 0.35        # angular.z. DiffDriveController.py uses it as the wheels'
                                          #   speed difference from the middle [m/s], + = left
 COMMAND_RATE_HZ = 20    # well inside the 0.2 s teleop watchdog
@@ -51,7 +51,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--gif", help="record to this file instead of opening a window")
     parser.add_argument("--seconds", type=float, default=10.0, help="length of the --gif")
+    parser.add_argument("--max-speed", type=float, default=MAX_SPEED_M_S, help="[m/s], default %(default)s")
     args = parser.parse_args()
+    if not 0 < args.max_speed <= 5:
+        parser.error("--max-speed must be above 0 and at most 5 m/s (about where the wheels run out of speed)")
 
     # Both are read when mujoco is imported.
     if args.gif:
@@ -139,7 +142,7 @@ def main():
                     last_command = now
                     if not viewer.is_running():
                         break  # closed while we waited: its keys can no longer be read
-                    speed = held(speed, direction(glfw.KEY_UP, glfw.KEY_DOWN), SPEED_PER_S, MAX_SPEED_M_S, dt)
+                    speed = held(speed, direction(glfw.KEY_UP, glfw.KEY_DOWN), SPEED_PER_S, args.max_speed, dt)
                     turn = held(turn, direction(glfw.KEY_LEFT, glfw.KEY_RIGHT), TURN_PER_S, MAX_TURN, dt)
                     link.send(speed, turn)
                     viewer.set_texts((None, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, "asked speed\nasked turn",

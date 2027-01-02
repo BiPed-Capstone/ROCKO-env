@@ -121,3 +121,4 @@ Exact commands a stranger runs to get the same result.
 | 2027-01-01 | [Make turning stop running away: both velocity loops read the average wheel speed (H-14)](2027-01-01-average-wheel-speed.md) |
 | 2027-01-01 | [The 3D viewer runs on Windows at full frame rate](2027-01-01-windows-viewer.md) |
 | 2027-01-01 | [Give the 3D robot the CAD's real shapes and mass spread](2027-01-01-mujoco-cad-shapes.md) |
+| 2027-01-02 | [A terrain course for the 3D sim, and a higher top speed in its viewer](2027-01-02-terrain-course.md) |

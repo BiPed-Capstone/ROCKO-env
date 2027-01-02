@@ -23,7 +23,7 @@ controllers (unchanged) -> SimPlant (ros2_control plugin) -> PlantModel: planar 
 ```
 
 - `PlantModel.hpp` is the list of things `SimPlant` asks of any physics.
-- `hardware/sim/mujoco/rocko_robot.xml` says how the robot is put together; `flat.xml` and `bumps.xml` are scenes
+- `hardware/sim/mujoco/rocko_robot.xml` says how the robot is put together; `flat.xml`, `bumps.xml` and `terrain.xml` are scenes
   around it; `rocko_cad.xml` is the CAD's shapes, made by a script. A new scene is a new file there, chosen with `world:=<name>`.
 - Wheel sizes, masses, grip and gravity come from `rocko.urdf.xacro`, like the planar model's: one place to change. Only the
   physics follows them: the drawn wheels keep the CAD's 60 mm radius, and the drawn legs stay where they are.

@@ -209,6 +209,9 @@ int main(int argc, char ** argv)
     check(invalid_reason(q) == nullptr, "the scene name 'bumps' is accepted");
     MujocoPlantModel robot(q, scenes);
     check(robot.scene_xml().find("threshold") != std::string::npos, "the bumps scene loads");
+    q.world = "terrain";
+    MujocoPlantModel on_terrain(q, scenes);
+    check(on_terrain.scene_xml().find("bump_20mm") != std::string::npos, "the terrain scene loads");
     q.world = "../secrets";
     check(invalid_reason(q) != nullptr, "a path as a scene name is refused");
     q.world = "no_such_scene";
