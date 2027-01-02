@@ -38,7 +38,6 @@
           <param name="fallen_pitch_deg">$(arg fallen_pitch_deg)</param>
           <param name="wheel_separation_m">$(arg wheel_separation_m)</param>
           <param name="wheel_width_m">$(arg wheel_width_m)</param>
-          <param name="body_width_m">$(arg body_width_m)</param>
           <param name="floor_friction">$(arg floor_friction)</param>
           <param name="physics">$(arg physics)</param>
           <param name="world">$(arg world)</param>

@@ -44,7 +44,8 @@ the launch; it reads the scene once.
 
 ## On Windows
 
-Run terminal 1 in WSL as above, but run the viewer with Windows' own Python. It needs no ROS. Once, in PowerShell:
+Run terminal 1 in WSL as above, but run the viewer with Windows' own Python (3.12 was used; `python --version`
+shows yours). It needs no ROS. Once, in PowerShell:
 
 ```powershell
 python -m venv $HOME\rocko-viewer
@@ -82,6 +83,7 @@ All of them: `ros2 launch rocko_env rocko_sim.launch.py --show-args`.
 | --- | --- |
 | `this build has no MuJoCo` | the apt package was installed after the build: build again |
 | a jerky window on WSL | the viewer is running inside WSL: run it [on Windows](#on-windows). The simulation itself runs on time either way |
-| `The helper inside WSL ended` | the workspace is not built, or the path names the wrong distro |
-| the viewer waits for ever | terminal 1 is not running, or runs `physics:=planar` |
+| `can't open file '\\wsl.localhost\...'` | the distro or folder in the path is wrong |
+| `The helper inside WSL ended` | the workspace is not built, or the repo is not at `<workspace>/src/<repo>` |
+| the viewer waits for ever | terminal 1 is not running, or runs `physics:=planar`. On Windows also: terminal 1 has a `ROS_DOMAIN_ID` from `~/.bashrc`, which the viewer's helper does not read |
 | `C3` or scenario `I` fails now and then on WSL | the system clock is being stepped (seen: -1.3 s about every 30 s, with `systemd-timesyncd` and Windows correcting it against each other). `sudo systemctl disable --now systemd-timesyncd` inside WSL stopped it |

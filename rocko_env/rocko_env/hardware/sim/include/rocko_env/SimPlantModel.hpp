@@ -87,8 +87,8 @@ struct SimPlantParams
   double wheel_mass_kg = 0.3;              // [kg] EACH wheel. URDF says "arbitrary"
   double body_mass_kg = 2.0;               // [kg] m_b, everything but the wheels. Invented
   double com_height_m = 0.20;              // [m] l, axle to body centre of mass. Invented
-  double body_height_m = 0.40;             // [m] used only for the body inertia. Invented
-  double body_depth_m = 0.10;              // [m] used only for the body inertia. Invented
+  double body_height_m = 0.40;             // [m] used only for the planar model's body inertia. Invented
+  double body_depth_m = 0.10;              // [m] used only for the planar model's body inertia. Invented
   double gravity_m_s2 = 9.81;              // [m/s^2] standard gravity (not a guess)
   double motor_stall_torque_Nm = 0.774725;  // [N m] each motor, gearbox output, 12 V (7.9 kgf cm)
   double motor_no_load_speed_rad_s = 1150.0 / 60.0 * 2.0 * kPi;  // [rad/s] 1150 RPM = 120.428
@@ -101,11 +101,10 @@ struct SimPlantParams
   double imu_pitch_bias_deg = 0.0;         // [deg] error in "upright = 0"; 0 assumes the robot's
                                            //   pitch_offset_deg makes 0 the balance point
   double fallen_pitch_deg = 60.0;          // [deg] past this the body is "on the floor"; freeze lean
-  // Only physics:=mujoco uses these four (the planar model has no width, no floor and no turning).
+  // Only physics:=mujoco uses these three (the planar model has no width, no floor and no turning).
   double wheel_separation_m = 0.388;       // [m] between the wheels' centres, from the CAD (STEP file of
                                            //   2027-01-01). Tank YAML says 0.32, the URDF 0.1
   double wheel_width_m = 0.032;            // [m] tyre width, from the CAD
-  double body_width_m = 0.32;              // [m] only for roll/yaw inertia: the head's width in the CAD
   double floor_friction = 1.0;             // [-] tyre-to-floor friction coefficient. Invented
   // ================================================================================================
 
@@ -204,7 +203,6 @@ inline const char * invalid_reason(const SimPlantParams & p)
   if (!(p.wheel_separation_m > p.wheel_width_m)) {
     return "wheel_separation_m must be more than wheel_width_m";
   }
-  if (!(p.body_width_m > 0)) {return "body_width_m must be > 0";}
   if (!(p.floor_friction > 0)) {return "floor_friction must be > 0";}
   // The delay buffer holds one lean per millisecond; 1 s is far past any real IMU lag and stops a
   // typo like 100000 allocating a huge buffer.

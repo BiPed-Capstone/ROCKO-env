@@ -34,11 +34,26 @@ static void near(double got, double expected, double tolerance, const char * wha
   if (!ok) {++failures;}
 }
 
+// The planar model's body is a uniform box and its wheels are solid discs; the 3D one's inertias come from the
+// CAD. To compare the mechanics alone, this gives the planar model the same inertias, through the settings it has.
+static SimPlantParams with_cad_inertia(SimPlantParams p)
+{
+  const MujocoPlantModel solid(p, scenes);
+  // A box with no depth has m h^2 / 12.
+  p.body_height_m = std::sqrt(12.0 * solid.body_pitch_inertia_kg_m2() / p.body_mass_kg);
+  p.body_depth_m = 0.0;
+  // The wheel's mass enters the planar equations only as (mass + inertia / r^2), and a disc has inertia m r^2 / 2:
+  // this mass gives the same sum.
+  const double r = p.wheel_radius_m;
+  p.wheel_mass_kg = (p.wheel_mass_kg + solid.wheel_spin_inertia_kg_m2() / (r * r)) / 1.5;
+  return p;
+}
+
 // Runs both models on the same commands for `ms` and returns the largest differences.
 struct Difference {double lean_deg = 0; double travel_m = 0; double velocity_m_s = 0; double pitch_deg = 0;};
 static Difference compare(const SimPlantParams & p, double command_rad_s, int ms)
 {
-  SimPlantModel planar(p);
+  SimPlantModel planar(with_cad_inertia(p));
   MujocoPlantModel solid(p, scenes);
   Difference most;
   const auto keep = [](double & worst, double a, double b) {worst = std::max(worst, std::abs(a - b));};
@@ -87,7 +102,7 @@ int main(int argc, char ** argv)
   p.disable_torque = true;
   agrees(p, 0.0, 400, 0.5, "falling from 2 deg, no motor torque");
   {
-    SimPlantModel planar(p);
+    SimPlantModel planar(with_cad_inertia(p));
     MujocoPlantModel solid(p, scenes);
     near(time_to_fall_s(solid, 35), time_to_fall_s(planar, 35), 0.005, "time to fall from 2 to 35 deg [s]");
   }
@@ -158,6 +173,35 @@ int main(int argc, char ** argv)
     robot.reset();
     near(robot.imu_pitch_deg(), 5.0, 1e-9, "reset() stands it back up at the starting pitch [deg]");
     check(!robot.fallen() && robot.time_s() == 0.0, "reset() clears the fall and the clock");
+  }
+  {
+    // The mass settings scale the CAD's inertia; the height of the centre of mass leaves it alone.
+    SimPlantParams q = p;
+    const double inertia = MujocoPlantModel(q, scenes).body_pitch_inertia_kg_m2();
+    q.body_mass_kg = 3 * p.body_mass_kg;
+    near(MujocoPlantModel(q, scenes).body_pitch_inertia_kg_m2(), 3 * inertia, 1e-9, "three times the mass, three times the inertia [kg m^2]");
+    q = p;
+    q.com_height_m = 0.28;
+    near(MujocoPlantModel(q, scenes).body_pitch_inertia_kg_m2(), inertia, 1e-9, "a higher centre of mass, the same inertia [kg m^2]");
+  }
+  {
+    // The viewer gets the scene as one text and has none of our files: the CAD's shapes must be in it.
+    const std::string scene = MujocoPlantModel(p, scenes).scene_xml();
+    char error[500] = "";
+    mjSpec * spec = mj_parseXMLString(scene.c_str(), nullptr, error, sizeof(error));
+    mjModel * model = spec ? mj_compile(spec, nullptr) : nullptr;
+    check(model != nullptr && model->nmesh > 10, "the scene text alone rebuilds the scene, CAD shapes included");
+    if (model != nullptr) {
+      bool only_looks = true;
+      for (int i = 0; i < model->ngeom; ++i) {
+        if (model->geom_group[i] == 1) {only_looks &= model->geom_contype[i] == 0 && model->geom_conaffinity[i] == 0;}
+      }
+      check(only_looks, "what you see touches nothing (group 1)");
+      near(mj_getTotalmass(model), p.body_mass_kg + 2 * p.wheel_mass_kg, 1e-6, "and weigh nothing: total mass [kg]");
+      std::printf("      the scene text is %.2f MB\n", scene.size() / 1e6);
+    }
+    mj_deleteModel(model);
+    mj_deleteSpec(spec);
   }
   {
     SimPlantParams q = p;

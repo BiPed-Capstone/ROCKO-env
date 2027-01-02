@@ -128,7 +128,6 @@ bool read_parameters(
     {"fallen_pitch_deg", &params.fallen_pitch_deg},
     {"wheel_separation_m", &params.wheel_separation_m},
     {"wheel_width_m", &params.wheel_width_m},
-    {"body_width_m", &params.body_width_m},
     {"floor_friction", &params.floor_friction},
     {"pitch_sign", &params.pitch_sign},
     {"encoder_sign", &params.encoder_sign},

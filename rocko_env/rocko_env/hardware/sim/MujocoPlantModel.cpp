@@ -43,13 +43,15 @@ void set3(double (&target)[3], double x, double y, double z)
   target[0] = x; target[1] = y; target[2] = z;
 }
 
-// Masses are given to MuJoCo directly. Otherwise it would work them out from the shapes' volume.
-void set_mass(mjsBody * body, double mass_kg, double com_z_m, double ixx, double iyy, double izz)
+// Gives a body its mass. The XML says how that mass is spread (from the CAD's shapes); the inertia
+// grows in proportion, as if every part got heavier by the same factor.
+void set_mass(mjsBody * body, const char * name, double mass_kg)
 {
-  body->explicitinertial = 1;
+  if (!(body->mass > 0) || std::isnan(body->fullinertia[0])) {
+    throw std::runtime_error(std::string("'") + name + "' needs an <inertial> with a mass and a fullinertia");
+  }
+  for (double & inertia : body->fullinertia) {inertia *= mass_kg / body->mass;}
   body->mass = mass_kg;
-  set3(body->ipos, 0.0, 0.0, com_z_m);
-  set3(body->inertia, ixx, iyy, izz);
 }
 
 // rocko_robot.xml says how the robot is put together; the sizes and masses come from the xacro, like
@@ -59,31 +61,25 @@ void apply_parameters(mjSpec * spec, const SimPlantParams & p)
   const double r = p.wheel_radius_m;
   const double w = p.wheel_width_m;
 
-  // Body: a uniform box for the inertia, as in the planar model, with its centre com_height_m above
-  // the axle. The body's own origin is the middle of the axle. (Its outside shape is in the XML.)
+  // The body's origin is the middle of the axle, and the robot is upright when its centre of mass is
+  // straight above it, seen from the side (y stays as the CAD has it, 2 mm to the left). com_height_m moves that
+  // point only: it does not change the spread about it. body_height_m and body_depth_m are for the planar model only.
   mjsBody * body = body_named(spec, "base_link");
-  const double x2 = p.body_depth_m * p.body_depth_m;
-  const double y2 = p.body_width_m * p.body_width_m;
-  const double z2 = p.body_height_m * p.body_height_m;
-  set_mass(
-    body, p.body_mass_kg, p.com_height_m, p.body_mass_kg * (y2 + z2) / 12.0,
-    p.body_mass_kg * (x2 + z2) / 12.0, p.body_mass_kg * (x2 + y2) / 12.0);
+  set_mass(body, "base_link", p.body_mass_kg);
+  body->ipos[0] = 0.0;
+  body->ipos[2] = p.com_height_m;
 
-  // Wheels: solid discs that spin about y.
-  const double spin = 0.5 * p.wheel_mass_kg * r * r;
-  const double across = p.wheel_mass_kg * (3.0 * r * r + w * w) / 12.0;
+  // The wheels' pictures keep the CAD's size (60 mm radius) whatever r and w are.
   for (const char * side : {"left", "right"}) {
     const std::string name = std::string(side) + "_wheel";
     mjsBody * wheel = body_named(spec, name.c_str());
     const double y = (side[0] == 'l' ? 0.5 : -0.5) * p.wheel_separation_m;
     set3(wheel->pos, 0.0, y, 0.0);
-    set_mass(wheel, p.wheel_mass_kg, 0.0, across, spin, across);
+    set_mass(wheel, name.c_str(), p.wheel_mass_kg);
     mjsGeom * tyre = geom_named(spec, (name + "_tyre").c_str());
     set3(tyre->size, r, w / 2, r);
-    set3(geom_named(spec, (name + "_look").c_str())->size, r, w / 2, 0.0);
     // The tyre outranks the floor (priority in rocko_robot.xml), so this is THE friction.
     tyre->friction[0] = p.floor_friction;
-    set3(geom_named(spec, (name + "_mark").c_str())->size, r * 0.9, w / 2 + 0.001, r * 0.08);
   }
 
   set3(spec->option.gravity, 0.0, 0.0, -p.gravity_m_s2);
@@ -141,6 +137,7 @@ MujocoPlantModel::Wheel MujocoPlantModel::find_wheel(const char * joint, const c
     throw std::runtime_error(std::string("the scene has no ") + joint + " or no " + motor);
   }
   Wheel wheel;
+  wheel.body_id = m_->jnt_bodyid[joint_id];
   wheel.angle_index = m_->jnt_qposadr[joint_id];
   wheel.speed_index = m_->jnt_dofadr[joint_id];
   wheel.motor_index = motor_id;
@@ -287,6 +284,15 @@ double MujocoPlantModel::lean_rate_rad_s() const {return d_->qvel[base_v_ + 4];}
 double MujocoPlantModel::x_m() const {return d_->qpos[base_q_];}
 double MujocoPlantModel::y_m() const {return d_->qpos[base_q_ + 1];}
 double MujocoPlantModel::z_m() const {return d_->qpos[base_q_ + 2];}
+
+// MuJoCo keeps the inertia along three axes of its own (iquat); this is its part about our y axis.
+double MujocoPlantModel::inertia_about_y(int body_id) const
+{
+  double axes[9];
+  mju_quat2Mat(axes, m_->body_iquat + 4 * body_id);
+  const double * inertia = m_->body_inertia + 3 * body_id;
+  return inertia[0] * axes[3] * axes[3] + inertia[1] * axes[4] * axes[4] + inertia[2] * axes[5] * axes[5];
+}
 
 bool MujocoPlantModel::state_is_finite() const
 {

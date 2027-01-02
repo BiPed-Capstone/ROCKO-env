@@ -320,10 +320,12 @@ the robot than the planar run does. Only here, `scenarios` also has **T**: turn 
 ([H-14](../claude-analysis/balance-loop-findings.md)). It was made red by putting the stock `pid_controller` back
 (H-14 has the numbers). Its limits are at the top of `verify_sim.sh`.
 
-`tools/run_mujoco_plant_test.sh` compares the 3D model with the planar one and checks turning, slip and landing. Exit 0
+`tools/run_mujoco_plant_test.sh` compares the 3D model with the planar one and checks turning, slip, landing and the CAD's shapes and inertia. Exit 0
 passes, 1 fails, 2 means no MuJoCo here. It was made red five ways (wheels swapped, belt ratio left out, friction ignored,
-no IMU delay, centre-of-mass height ignored): [journal](../journal/2027-01-01-mujoco-3d-sim.md). What the model is:
-[mujoco-plant.md](mujoco-plant.md).
+no IMU delay, centre-of-mass height ignored: [journal](../journal/2027-01-01-mujoco-3d-sim.md)), and two more for the CAD parts
+([journal](../journal/2027-01-01-mujoco-cad-shapes.md)). What the model is:
+[mujoco-plant.md](mujoco-plant.md). Known red since 2027-01-01: `S1` on
+3D physics ([why](mujoco-plant.md#what-was-checked)).
 
 ### The host tests of the stage 4 safeguards (not tiers)
 

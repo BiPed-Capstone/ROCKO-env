@@ -8,7 +8,8 @@ On Windows with the simulation in WSL, run this same file with Windows' Python: 
 there (docs/guides/drive-the-3d-sim.md).
 
 Click the window, then hold:  up/down arrow = forward/back   left/right arrow = turn
-The longer you hold, the faster it gets, up to the gamepad's limits. Let go and the command is zero at once;
+The longer you hold, the faster it gets, up to the gamepad's limits (each on its own: the gamepad
+also slows both when you drive and turn at once). Let go and the command is zero at once;
 the robot then slows down at DiffDriveController's own rate.
 
 The drive command goes where the gamepad's would (diffbot_base_controller/cmd_vel), so the ramp, the
@@ -89,6 +90,8 @@ def main():
     # The viewer reports key presses but not releases. Its callback runs in the window's own thread, so the
     # first press tells us which window it is, and GLFW then says which keys are down. GLFW also releases
     # every key when the window loses focus, so switching windows stops the robot.
+    # Known gap: if only the window's thread freezes while a key is down, that key stays down for us and the
+    # command goes on. This drives a simulation only (it needs the scene the simulator sends).
     window = []
 
     def on_key(_key):
@@ -107,20 +110,24 @@ def main():
         viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING  # follow the robot; the mouse still orbits
         viewer.cam.trackbodyid = model.body("base_link").id
         viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 1.8, 135, -18
-        next_command = 0.0
+        next_command = last_command = time.monotonic()
         while viewer.is_running() and not link.closed:
             if link.receive(0.02):  # waits with the window unlocked, so waiting never holds up drawing
                 with viewer.lock():
                     place_robot()
                 viewer.sync()
             if time.monotonic() >= next_command:
-                dt = 1.0 / COMMAND_RATE_HZ
+                now = time.monotonic()
+                dt = min(now - last_command, 0.1)
+                last_command = now
+                if not viewer.is_running():
+                    break  # closed while we waited: its keys can no longer be read
                 speed = held(speed, direction(glfw.KEY_UP, glfw.KEY_DOWN), SPEED_PER_S, MAX_SPEED_M_S, dt)
                 turn = held(turn, direction(glfw.KEY_LEFT, glfw.KEY_RIGHT), TURN_PER_S, MAX_TURN, dt)
                 link.send(speed, turn)
                 viewer.set_texts((None, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, "asked speed\nasked turn",
                                   f"{speed:+.2f} m/s\n{turn:+.2f}"))
-                next_command = time.monotonic() + dt
+                next_command = now + 1.0 / COMMAND_RATE_HZ
 
 
 def record_gif(mujoco, model, data, link, place_robot, path, seconds):

@@ -59,10 +59,14 @@ public:
   double x_m() const;               // axle centre, in the world
   double y_m() const;
   double z_m() const;
+  // How hard it is to turn about the y axis, about each part's own centre of mass (the CAD's numbers, scaled).
+  double body_pitch_inertia_kg_m2() const {return inertia_about_y(body_id_);}
+  double wheel_spin_inertia_kg_m2() const {return inertia_about_y(left_.body_id);}
 
 private:
   struct Wheel
   {
+    int body_id = 0;
     int angle_index = 0;       // where MuJoCo keeps this wheel's angle (d->qpos)
     int speed_index = 0;       // ... its speed (d->qvel)
     int motor_index = 0;       // ... and its motor torque (d->ctrl)
@@ -72,6 +76,7 @@ private:
   };
 
   Wheel find_wheel(const char * joint, const char * motor) const;
+  double inertia_about_y(int body_id) const;
   double wheel_travel_m(const Wheel & wheel) const;  // [m] relative to the body, as an encoder sees
   double wheel_torque_Nm(const Wheel & wheel) const;
   void update_encoder(Wheel & wheel, double period_s);

@@ -9,8 +9,8 @@
                 viewer -> helper   {"speed": m/s, "turn": m/s}
             Only these few numbers cross from WSL to Windows, not pictures, so Windows draws at full speed.
 
-If the viewer closes or hangs, drive commands stop, and DiffDriveController's 0.2 s watchdog stops the robot.
-The helper never repeats an old command.
+If the viewer's process ends or stops sending, drive commands stop, and DiffDriveController's 0.2 s watchdog
+stops the robot. The helper never repeats a command, and passes on only the newest.
 """
 
 import json
@@ -81,13 +81,18 @@ class PipeLink:
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
-        for line in self._helper.stdout:
-            message = json.loads(line)
-            self.scene = message.get("scene", self.scene)
-            if "pose" in message:
-                self.pose = message["pose"]
-                self._new_pose.set()
-        self.closed = True  # the helper has ended
+        try:
+            for line in self._helper.stdout:
+                if not line.startswith("{"):
+                    print("from WSL:", line.rstrip())  # not ours, such as an echo in a setup file
+                    continue
+                message = json.loads(line)
+                self.scene = message.get("scene", self.scene)
+                if "pose" in message:
+                    self.pose = message["pose"]
+                    self._new_pose.set()
+        finally:
+            self.closed = True  # the helper has ended, or said something we cannot read
 
     def receive(self, wait_s):
         """Wait up to wait_s for a new pose. True if one came."""
@@ -105,13 +110,15 @@ class PipeLink:
 def helper():
     """Runs inside WSL for a PipeLink. Ends when the viewer does, which closes its end of the pipe."""
     link = RosLink()
-    commands = []  # lines from the viewer, not published yet
+    newest = []  # the viewer's newest command, until it is published
     viewer_gone = threading.Event()
 
     def read_commands():
-        for line in sys.stdin:
-            commands.append(json.loads(line))
-        viewer_gone.set()
+        try:
+            for line in sys.stdin:
+                newest[:] = [json.loads(line)]
+        finally:
+            viewer_gone.set()
 
     threading.Thread(target=read_commands, daemon=True).start()
     scene_sent = False
@@ -122,8 +129,8 @@ def helper():
             scene_sent = True
         if new_pose:
             print(json.dumps({"pose": link.pose}))
-        while commands:
-            link.send(**commands.pop(0))
+        if newest and not viewer_gone.is_set():
+            link.send(**newest.pop())
 
 
 if __name__ == "__main__":

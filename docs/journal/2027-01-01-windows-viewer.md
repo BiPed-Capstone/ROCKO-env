@@ -1,5 +1,9 @@
 # 2027-01-01: the 3D viewer runs on Windows
 
+- **Date / commit:** 2027-01-01, on top of `fa50bb2`; before the robot got the CAD's mass spread
+- **Branch:** `mujoco-sim`
+- **Environment:** Windows 11, WSL 2, Ubuntu 24.04, ROS 2 Jazzy, MuJoCo 3.12.0, Python 3.12; GeForce RTX 3080, 144 Hz monitor
+
 **Why:** inside WSL every picture is copied to Windows, so a 1700 x 950 window got 27 to 39 frames a second.
 
 ## What changed
