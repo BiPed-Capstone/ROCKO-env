@@ -11,6 +11,7 @@
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "rclcpp/macros.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/empty.hpp"
 #include "std_msgs/msg/float64_multi_array.hpp"
 #include "std_msgs/msg/string.hpp"
 
@@ -86,6 +87,15 @@ private:
   // is fine for a simulator; the real hardware plugins must not do it (CLAUDE.md §6).
   void start_viewer_topics();
   void publish_viewer_pose();
+
+  // Back to the start, standing and held. At activation, and when someone publishes on sim/restart.
+  void start_over();
+  bool restart_requested();
+  // [s] after a restart the robot is held this long, so that the viewer can re-arm the tipover cutoff and the drive
+  // command can time out (0.2 s) before it has to balance again.
+  static constexpr double kRestartHoldS = 0.5;
+  double hold_left_s_ = 0.0;
+  rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr restart_subscription_;
   rclcpp::Node::SharedPtr viewer_node_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr scene_publisher_;
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr pose_publisher_;

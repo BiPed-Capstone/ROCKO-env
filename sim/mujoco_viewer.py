@@ -7,7 +7,7 @@
 On Windows with the simulation in WSL, run this same file with Windows' Python: it draws much more smoothly
 there (docs/guides/drive-the-3d-sim.md).
 
-Click the window, then hold:  up/down arrow = forward/back   left/right arrow = turn
+Click the window, then hold:  up/down arrow = forward/back   left/right arrow = turn     R = restart
 The longer you hold, the faster it gets, up to 2 m/s (change it with --max-speed). Let go and the command is
 zero at once; the robot then slows down at DiffDriveController's own rate: 7 m from 2 m/s.
 
@@ -34,6 +34,10 @@ from viewer_link import PipeLink, RosLink
 SPEED_PER_S, MAX_SPEED_M_S = 0.35, 2.0   # [m/s]; DiffDriveController's own ramp is 0.35 m/s^2 too
 TURN_PER_S, MAX_TURN = 0.35, 0.35        # angular.z. DiffDriveController.py uses it as the wheels'
                                          #   speed difference from the middle [m/s], + = left
+# The list in the window's corner: keys, and what they do
+CONTROLS = ("Up / Down\nLeft / Right\nR\nLeft drag\nRight drag\nScroll\nTab, Shift+Tab",
+            "hold: forward / back\nhold: turn\nrestart\norbit the camera\nmove the camera\nzoom\nhide the side panels")
+FALLEN_UP = 0.82        # cos(35 deg): leaning more than this, the tipover cutoff has stopped the wheels
 COMMAND_RATE_HZ = 20    # well inside the 0.2 s teleop watchdog
 GIF_RATE_HZ = 20
 
@@ -98,9 +102,13 @@ def main():
     # command goes on. This drives a simulation only (it needs the scene the simulator sends).
     window = []
 
-    def on_key(_key):
+    restart_asked = threading.Event()
+
+    def on_key(key):
         if not window:
             window.append(glfw.get_current_context())
+        if key == glfw.KEY_R:
+            restart_asked.set()
 
     def direction(plus_key, minus_key):
         if not window:
@@ -123,6 +131,7 @@ def main():
 
     mujoco.viewer._Simulate.destroy = delete_viewer_later
 
+    grid = mujoco.mjtGridPos
     speed = turn = 0.0
     print(__doc__.split("\n\n")[3])
     try:
@@ -142,11 +151,19 @@ def main():
                     last_command = now
                     if not viewer.is_running():
                         break  # closed while we waited: its keys can no longer be read
+                    if restart_asked.is_set():
+                        restart_asked.clear()
+                        speed = turn = 0.0
+                        link.restart()
                     speed = held(speed, direction(glfw.KEY_UP, glfw.KEY_DOWN), SPEED_PER_S, args.max_speed, dt)
                     turn = held(turn, direction(glfw.KEY_LEFT, glfw.KEY_RIGHT), TURN_PER_S, MAX_TURN, dt)
                     link.send(speed, turn)
-                    viewer.set_texts((None, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, "asked speed\nasked turn",
-                                      f"{speed:+.2f} m/s\n{turn:+.2f}"))
+                    texts = [
+                        (None, grid.mjGRID_TOPLEFT, *CONTROLS),
+                        (None, grid.mjGRID_BOTTOMLEFT, "Asked speed\nAsked turn", f"{speed:+.2f} m/s\n{turn:+.2f}")]
+                    if data.body("base_link").xmat[8] < FALLEN_UP:
+                        texts.append((mujoco.mjtFontScale.mjFONTSCALE_200, grid.mjGRID_TOP, "FALLEN: press R", ""))
+                    viewer.set_texts(texts)
                     next_command = now + 1.0 / COMMAND_RATE_HZ
     finally:
         loop_done.set()

@@ -28,6 +28,8 @@ controllers (unchanged) -> SimPlant (ros2_control plugin) -> PlantModel: planar 
 - Wheel sizes, masses, grip and gravity come from `rocko.urdf.xacro`, like the planar model's: one place to change. Only the
   physics follows them: the drawn wheels keep the CAD's 60 mm radius, and the drawn legs stay where they are.
 - The motor, belt, command quantisation, encoder filter and IMU delay are the planar model's own code, reused.
+- **Restart without a relaunch:** a message on `sim/restart` stands the robot at the start and holds it for 0.5 s. The viewer's R key
+  sends it, pauses the drive command, and re-arms the tipover cutoff (`/tipover_rearm`). Only the simulator has this.
 - **Why not the `mujoco_ros2_control` package?** It brings its own control node, reports wheel speed in rad/s (our
   interfaces use m/s) and the IMU as a separate sensor. We would test a different stack from the robot's.
 - MuJoCo is optional at build time, so the Pi does not need it. Without it `physics:=mujoco` refuses to start and

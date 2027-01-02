@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""How mujoco_viewer.py talks to the simulation. Two ways, with the same five names
-(scene, pose, closed, receive(), send()):
+"""How mujoco_viewer.py talks to the simulation. Two ways, with the same six names
+(scene, pose, closed, receive(), send(), restart()):
 
   RosLink   over ROS topics. Linux, where ROS is installed.
   PipeLink  for a viewer running on Windows, where ROS is not installed. It starts THIS file inside WSL as a
             helper and talks to it through the helper's input and output, one JSON object per line:
                 helper -> viewer   {"scene": "<mujoco ...>"} once, then {"pose": [...]} for every new pose
-                viewer -> helper   {"speed": m/s, "turn": m/s}
+                viewer -> helper   {"speed": m/s, "turn": m/s}, or {"restart": true}
             Only these few numbers cross from WSL to Windows, not pictures, so Windows draws at full speed.
 
 If the viewer's process ends or stops sending, drive commands stop, and DiffDriveController's 0.2 s watchdog
@@ -27,7 +27,7 @@ class RosLink:
         import rclpy.signals
         from geometry_msgs.msg import TwistStamped
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-        from std_msgs.msg import Float64MultiArray, String
+        from std_msgs.msg import Empty, Float64MultiArray, String
 
         self.scene = None   # the scene as MuJoCo XML text
         self.pose = None    # MuJoCo's qpos: where every joint is
@@ -43,6 +43,10 @@ class RosLink:
             Float64MultiArray, "sim/scene_pose", lambda m: setattr(self, "pose", list(m.data)),
             QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
         self._publisher = self._node.create_publisher(TwistStamped, "diffbot_base_controller/cmd_vel", 10)
+        self._empty = Empty
+        self._restart = self._node.create_publisher(Empty, "sim/restart", 1)
+        self._rearm = self._node.create_publisher(Empty, "/tipover_rearm", 1)
+        self._restarted_at = None  # while a restart is going on: when it was asked for
 
     def receive(self, wait_s):
         """Wait up to wait_s for a new pose. True if one came."""
@@ -52,7 +56,23 @@ class RosLink:
             self._rclpy.spin_once(self._node, timeout_sec=max(0.0, end - time.monotonic()))
         return self.pose is not before
 
+    def restart(self):
+        """Stand the simulated robot up at the start. SimPlant then holds it for 0.5 s; send() does the rest."""
+        self._restart.publish(self._empty())
+        self._restarted_at = time.monotonic()
+        self._rearmed = False
+
     def send(self, speed, turn):
+        if self._restarted_at is not None:
+            # Drive commands stop for 0.4 s: DiffDriveController's 0.2 s watchdog then drops the old speed at once.
+            # Without that it would ramp down from it, and the restarted robot would shoot off.
+            age = time.monotonic() - self._restarted_at
+            if age > 0.2 and not self._rearmed:
+                self._rearm.publish(self._empty())  # the robot is upright again: the tipover cutoff accepts it
+                self._rearmed = True
+            if age < 0.4:
+                return
+            self._restarted_at = None
         message = self._twist()
         message.header.stamp = self._node.get_clock().now().to_msg()
         message.twist.linear.x = float(speed)
@@ -101,8 +121,14 @@ class PipeLink:
         return came
 
     def send(self, speed, turn):
+        self._write({"speed": speed, "turn": turn})
+
+    def restart(self):
+        self._write({"restart": True})
+
+    def _write(self, message):
         try:
-            self._helper.stdin.write(json.dumps({"speed": speed, "turn": turn}) + "\n")
+            self._helper.stdin.write(json.dumps(message) + "\n")
         except OSError:
             self.closed = True
 
@@ -111,12 +137,17 @@ def helper():
     """Runs inside WSL for a PipeLink. Ends when the viewer does, which closes its end of the pipe."""
     link = RosLink()
     newest = []  # the viewer's newest command, until it is published
+    restart_asked = threading.Event()
     viewer_gone = threading.Event()
 
     def read_commands():
         try:
             for line in sys.stdin:
-                newest[:] = [json.loads(line)]
+                message = json.loads(line)
+                if "restart" in message:
+                    restart_asked.set()
+                else:
+                    newest[:] = [message]
         finally:
             viewer_gone.set()
 
@@ -129,6 +160,9 @@ def helper():
             scene_sent = True
         if new_pose:
             print(json.dumps({"pose": link.pose}))
+        if restart_asked.is_set():
+            restart_asked.clear()
+            link.restart()
         if newest and not viewer_gone.is_set():
             link.send(**newest.pop())
 

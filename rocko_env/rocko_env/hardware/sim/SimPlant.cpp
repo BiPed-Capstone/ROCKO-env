@@ -281,17 +281,32 @@ std::vector<hardware_interface::CommandInterface> SimPlant::export_command_inter
 hardware_interface::CallbackReturn SimPlant::on_activate(const rclcpp_lifecycle::State &)
 {
   // A fresh start of the scenario (spec §3.6). Nothing here allocates.
-  model_->reset();
-  imu_.reset();
+  start_over();
   left_command_rad_s_ = kNaN;
   right_command_rad_s_ = kNaN;
+  hold_left_s_ = 0.0;
+  clamped_reads_ = 0;
+  return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+void SimPlant::start_over()
+{
+  model_->reset();
+  imu_.reset();
   pitch_deg_ = imu_.pitch_deg();  // NaN until the first read
   pitch_rate_deg_s_ = imu_.pitch_rate_deg_s();  // NaN until the first read
   released_ = false;
   unintegrated_s_ = 0.0;
   fallen_reported_ = false;
-  clamped_reads_ = 0;
-  return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+bool SimPlant::restart_requested()
+{
+  if (!restart_subscription_) {return false;}  // the planar model has no viewer
+  // Asked for here, in the control cycle, so nothing else touches the model at the same time.
+  std_msgs::msg::Empty message;
+  rclcpp::MessageInfo info;
+  return restart_subscription_->take(message, info);
 }
 
 hardware_interface::CallbackReturn SimPlant::on_deactivate(const rclcpp_lifecycle::State &)
@@ -306,6 +321,14 @@ hardware_interface::CallbackReturn SimPlant::on_deactivate(const rclcpp_lifecycl
 hardware_interface::return_type SimPlant::read(
   const rclcpp::Time &, const rclcpp::Duration & period)
 {
+  if (restart_requested()) {
+    start_over();
+    hold_left_s_ = kRestartHoldS;
+    RCLCPP_INFO(get_logger(), "SimPlant: restart asked for; the simulated robot is back at the start.");
+  } else {
+    hold_left_s_ = std::max(hold_left_s_ - std::max(period.seconds(), 0.0), 0.0);
+  }
+
   // Advance the physics by this cycle's period, in 1 ms sub-steps, so the physics clock and the
   // controllers' dt agree. Nothing moves before release (see SimPlant.hpp). A period that is not a
   // whole number of sub-steps leaves a remainder, carried to the next read() so no time is lost.
@@ -397,6 +420,8 @@ void SimPlant::start_viewer_topics()
     "sim/scene_xml", rclcpp::QoS(1).transient_local());
   pose_publisher_ = viewer_node_->create_publisher<std_msgs::msg::Float64MultiArray>(
     "sim/scene_pose", rclcpp::QoS(1).best_effort());
+  restart_subscription_ = viewer_node_->create_subscription<std_msgs::msg::Empty>(
+    "sim/restart", rclcpp::QoS(1), [](const std_msgs::msg::Empty &) {});  // read by restart_requested()
   std_msgs::msg::String message;
   message.data = scene;
   scene_publisher_->publish(message);
@@ -415,7 +440,7 @@ hardware_interface::return_type SimPlant::write(const rclcpp::Time &, const rclc
   // controllers are spawned; without the hold the robot would be on the floor before the cascade
   // started. Once both wheels get a finite command, physics starts at the next read(). Before that
   // a command is NaN, which the write-path copy turns into 0 % duty anyway.
-  if (!released_ && std::isfinite(left_command_rad_s_) && std::isfinite(right_command_rad_s_)) {
+  if (!released_ && hold_left_s_ <= 0.0 && std::isfinite(left_command_rad_s_) && std::isfinite(right_command_rad_s_)) {
     released_ = true;  // logged once, not per cycle
     RCLCPP_INFO(get_logger(), "SimPlant: controllers are commanding both wheels; releasing the "
       "simulated robot (sim time starts now).");

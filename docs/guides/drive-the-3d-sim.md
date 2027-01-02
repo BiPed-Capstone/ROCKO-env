@@ -37,9 +37,10 @@ Success: a window shows the robot standing still. Click it, hold the up arrow, a
 | --- | --- |
 | up / down | forward / back, faster the longer you hold, up to 2 m/s (viewer option `--max-speed 1.0` changes it; the real gamepad stops at 0.5) |
 | left / right | turn. Nothing corrects the turn, so the robot turns about a third less than asked ([H-14](../claude-analysis/balance-loop-findings.md#h-14--the-velocity-loops-drive-the-two-wheels-apart)) |
+| R (press) | restart: the robot stands at the start again, at rest. Works after a fall and while driving |
 
-Letting go, or clicking another window, sets the command to zero; the robot then slows at 0.35 m/s². The lower left corner shows
-what is being asked for. Restart the viewer whenever you restart
+Letting go, or clicking another window, sets the command to zero; the robot then slows at 0.35 m/s². The window lists the keys at the
+top left and shows what is being asked for at the bottom left. Restart the viewer whenever you restart
 the launch; it reads the scene once.
 
 ## On Windows
@@ -73,7 +74,7 @@ a second (the monitor's limit), against 27 to 39 for the viewer inside WSL, wher
 | `impulse_time_s:=5.0 impulse_angular_velocity_deg_per_s:=100` | a push |
 
 **How fast over the terrain?** With the CAD-like body, driven straight by a script (one run each, 2027-01-02): it finished the course
-at 0.5 and 1.0 m/s, and fell on the 15 mm bump at 1.5 m/s and the 10 mm bump at 2 m/s. After a fall, restart the launch and the viewer.
+at 0.5 and 1.0 m/s, and fell on the 15 mm bump at 1.5 m/s and the 10 mm bump at 2 m/s. After a fall, press R.
 
 All of them: `ros2 launch rocko_env rocko_sim.launch.py --show-args`.
 
